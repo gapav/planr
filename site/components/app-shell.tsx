@@ -3,12 +3,14 @@
 import { BookOpen, CalendarDays, ChevronDown, GraduationCap, Home, LifeBuoy, LogOut, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, Trophy, Users, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AnnouncementDialog } from "./announcement-dialog";
 import { useGrep } from "./app-provider";
 import { Logo } from "./logo";
 import { SupportDialog } from "./support-dialog";
 import { TeamCrest } from "./team-crest";
 import { ThemeSwitch } from "./theme-switch";
+import { ANNOUNCEMENTS, announcementToShow, readSeenAnnouncement, rememberSeenAnnouncement, subscribeSeenAnnouncement } from "@/lib/announcements";
 import { cn } from "@/lib/utils";
 
 const nav = [
@@ -29,7 +31,7 @@ const activeRoute = (pathname: string, href: string) => href === "/" ? pathname 
  */
 export function AppShell({ children, immersive = false, presenting = false }: { children: React.ReactNode; immersive?: boolean; presenting?: boolean }) {
   const bare = immersive || presenting;
-  const { user, authLoading, isDemoMode, teams, currentTeam, setCurrentTeamId, sidebarCollapsed, setSidebarCollapsed, signOut, notice, clearNotice } = useGrep();
+  const { user, authLoading, workspaceLoaded, isDemoMode, teams, currentTeam, setCurrentTeamId, sidebarCollapsed, setSidebarCollapsed, signOut, notice, clearNotice } = useGrep();
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -37,10 +39,16 @@ export function AppShell({ children, immersive = false, presenting = false }: { 
   const drawer = useRef<HTMLDivElement>(null);
   const isGlobalAdmin = user?.isGlobalAdmin === true;
 
-  // «Hva er nytt» (decision 7) is switched off (#44): the shell no longer
-  // renders `WhatsNewDialog`. The dialog, `lib/release-notes.ts` and
-  // `RELEASES` are kept, so it can be switched on again by restoring the
-  // state and the one `<WhatsNewDialog>` line this issue removed.
+  // «Nyhet» (decision 18). It waits until the user and their teams are in, so it
+  // never flashes before sign-in resolves; stays away from a live workout and
+  // the big screen (the bare shell); and lets any other dialog finish first.
+  // Storage that cannot be read (`false`) shows nothing rather than show it on
+  // every load.
+  const seenAnnouncement = useSyncExternalStore(subscribeSeenAnnouncement, readSeenAnnouncement, () => false as const);
+  const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+  const announcement = seenAnnouncement === false || !user ? null : announcementToShow(seenAnnouncement, user.createdAt, ANNOUNCEMENTS);
+  const announcementOpen = Boolean(announcement) && !authLoading && workspaceLoaded && !bare && !announcementDismissed && !supportOpen && !mobileOpen;
+  function closeAnnouncement() { setAnnouncementDismissed(true); if (announcement) rememberSeenAnnouncement(announcement.id); }
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -111,6 +119,7 @@ export function AppShell({ children, immersive = false, presenting = false }: { 
     </div>
     {mobileOpen && <div className="grep-drawer-overlay" onClick={(event) => { if (event.target === event.currentTarget) setMobileOpen(false); }}><div ref={drawer} id="mobile-navigation" className="grep-drawer" role="dialog" aria-modal="true" aria-label="Navigasjon">{navigation(true)}</div></div>}
     <SupportDialog open={supportOpen} onClose={() => setSupportOpen(false)} />
+    <AnnouncementDialog open={announcementOpen} announcement={announcement} onClose={closeAnnouncement} />
     {notice && <div role="status" className="grep-notice"><span>{notice}</span><button className="grep-icon-button" onClick={clearNotice} aria-label="Lukk meldingen"><X size={18} /></button></div>}
   </div>;
 }

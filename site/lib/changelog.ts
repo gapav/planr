@@ -5,8 +5,9 @@
  *
  * A minor or major release adds an entry here with highlights a coach can act
  * on: short, concrete Norwegian about what they can do now, not which parts of
- * the code changed. A patch adds nothing — coaches are never told about one,
- * because the «Hva er nytt» dialog compares on `major.minor` alone.
+ * the code changed. A patch adds nothing. Since decision 18 no release is
+ * shown to coaches at all: what they are told about is chosen by hand in
+ * `announcements.ts`.
  */
 export type Release = {
   version: string;
@@ -16,6 +17,13 @@ export type Release = {
 };
 
 export const RELEASES: readonly Release[] = [
+  {
+    version: "1.8.0",
+    date: "2026-11-29",
+    highlights: [
+      "Grep forteller deg om nye funksjoner med bilder, når det er noe verdt å vise. Den første er nivåinndeling.",
+    ],
+  },
   {
     version: "1.7.0",
     date: "2026-11-29",
