@@ -192,4 +192,29 @@ describe("suggestions on a plan's card", () => {
     expect(screen.queryByRole("button", { name: /^Bytt/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Avvis/ })).not.toBeInTheDocument();
   });
+  // Decision 16: one path at a time behind a switch, both on paper.
+  it("shows an A/B-spor behind a switch, starting on A, and prints both paths", () => {
+    const paired = draft.blocks.flatMap((block) => block.items).find((item) => item.variant)!;
+    const variant = paired.variant!;
+    mocks.useGrep.mockReturnValue({ sessions: [draft], teams: demoTeams, user: null, isDemoMode: true, reloadSession: vi.fn() });
+    render(<SessionView sessionId={draft.id} />);
+
+    const group = screen.getByRole("group", { name: `Spor for ${paired.title}` });
+    const card = group.closest<HTMLElement>('[data-print="item"]')!;
+    const a = within(group).getByRole("button", { name: "A · Grunnleggende" });
+    const b = within(group).getByRole("button", { name: "B · Avansert" });
+    const trackOf = (text: string) => within(card).getByText(text).closest('[data-print="track"]');
+    expect(group).toHaveAttribute("data-print", "hide");
+    expect(a).toHaveAttribute("aria-pressed", "true");
+    expect(trackOf(paired.title)).not.toHaveClass("hidden");
+    expect(trackOf(variant.title)).toHaveClass("hidden");
+
+    fireEvent.click(b);
+    expect(b).toHaveAttribute("aria-pressed", "true");
+    expect(trackOf(variant.title)).not.toHaveClass("hidden");
+    expect(trackOf(paired.title)).toHaveClass("hidden");
+    expect(within(card).getByText(variant.coachingNotes)).toBeInTheDocument();
+    // Each path carries its label on paper.
+    expect(card.querySelectorAll('[data-print="track-label"]')).toHaveLength(2);
+  });
 });

@@ -137,6 +137,23 @@ export interface SessionItem {
    * the plan's conversation, not the plan, so a copy never carries them.
    */
   suggestions?: SessionItemSuggestion[];
+  /**
+   * The B-spor (decision 16): a second exercise run in the same slot, for the
+   * part of the team on the other level. The activity's own exercise is the
+   * A-spor. Absent and null read the same — one path. Minutes are the
+   * activity's, shared by both paths; coaches are not — `assignedCoachIds` is
+   * the A-spor's, and the B-spor has its own.
+   */
+  variant?: SessionItemVariant | null;
+}
+/**
+ * The B-spor's own fields. Like the activity, it copies the exercise's display
+ * data when picked and the library wins on screen; `exerciseId` is null once
+ * the exercise has been deleted, and the copy is what is left.
+ */
+export interface SessionItemVariant {
+  exerciseId: string | null; title: string; description: string; mediaUrl: string | null; thumbnailUrl: string | null;
+  coachingNotes: string; assignedCoachIds: string[];
 }
 /** `session_item_suggestions.comment` is checked `char_length(comment) <= 200`. */
 export const SUGGESTION_COMMENT_MAX_LENGTH = 200;
@@ -149,6 +166,12 @@ export const SUGGESTION_COMMENT_MAX_LENGTH = 200;
 export interface SessionItemSuggestion {
   id: string; itemId: string; exerciseId: string; suggestedBy: string; comment: string;
   createdAt: string; updatedAt: string; exercise: Exercise | null;
+  /**
+   * The path it is for on an A/B-spor (decision 16): "a" is the activity's own
+   * exercise, "b" the B-spor. Absent reads as "a" — every suggestion made
+   * before A/B-spor existed.
+   */
+  track?: "a" | "b";
 }
 /**
  * One part of the plan. `items` are activities run in order — unless `kind` is

@@ -56,6 +56,11 @@ export interface DigestItem {
   coachingNotes: string;
   /** Empty when the whole coaching team runs it. */
   assignedCoachIds: string[];
+  /**
+   * The B-spor (decision 16): the same slot and minutes, another exercise,
+   * stikkord and coaches. The letter shows both paths (issue #57, E1).
+   */
+  variant?: { title: string; coachingNotes: string; assignedCoachIds: string[] } | null;
 }
 
 export interface DigestBlock {
@@ -265,6 +270,11 @@ export interface SessionDigestRow {
       kind: string;
       exercise_id: string | null;
       exercises: { name: string } | { name: string }[] | null;
+      variant_title?: string | null;
+      variant_coaching_notes?: string | null;
+      variant_assigned_coach_ids?: string[] | null;
+      variant_exercise_id?: string | null;
+      variant_exercise?: { name: string } | { name: string }[] | null;
     }> | null;
   }> | null;
 }
@@ -321,6 +331,12 @@ export function mapDigestSession(row: SessionDigestRow): DigestSession | null {
             durationMinutes: item.duration_minutes ?? 0,
             coachingNotes: item.coaching_notes ?? "",
             assignedCoachIds: item.assigned_coach_ids ?? [],
+            // The library's name wins on B as on A.
+            variant: item.variant_title == null ? null : {
+              title: (item.variant_exercise_id ? embedded(item.variant_exercise ?? null)?.name : null) ?? item.variant_title,
+              coachingNotes: item.variant_coaching_notes ?? "",
+              assignedCoachIds: item.variant_assigned_coach_ids ?? [],
+            },
           };
         }),
     }));

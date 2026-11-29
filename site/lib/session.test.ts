@@ -422,5 +422,11 @@ describe("copying a session", () => {
       expect(coachesOf(copy({ memberIds: ["user-gard", "user-nora", "user-sam"] }))).toEqual(source);
       expect(coachesOf(copy({ memberIds: ["user-gard", "user-nora"] }))).toEqual(source.map((ids) => ids.filter((id) => id !== "user-sam")));
     });
+    it("does the same for a B-spor's coaches, as copy_session does", () => {
+      const variantCoaches = (session: PlannedSession) => session.blocks.flatMap((block) => block.items).flatMap((item) => item.variant ? [item.variant.assignedCoachIds] : []);
+      expect(variantCoaches(demoSessions[0])).toEqual([["user-sam"]]);
+      expect(variantCoaches(copy({ memberIds: ["user-gard", "user-nora", "user-sam"] }))).toEqual([["user-sam"]]);
+      expect(variantCoaches(copy({ memberIds: ["user-gard", "user-nora"] }))).toEqual([[]]);
+    });
   });
 });

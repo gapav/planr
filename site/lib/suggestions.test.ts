@@ -132,3 +132,44 @@ describe("copying a plan", () => {
     expect(copy.blocks.every((block) => block.items.every((entry) => !entry.suggestions?.length))).toBe(true);
   });
 });
+
+// Decision 16: on an A/B-spor a suggestion is for one path.
+describe("suggestions on an A/B-spor", () => {
+  const variant = { exerciseId: second.id, title: second.name, description: second.description, mediaUrl: second.mediaUrl, thumbnailUrl: second.thumbnailUrl, coachingNotes: "B-stikkord", assignedCoachIds: [nora.id] };
+  const paired: SessionItem = { ...item, variant };
+
+  it("checks the suggestion against its own path's exercise", () => {
+    expect(suggestionError(paired, second.id, "b")).toBe("Øvelsen er allerede i planen");
+    // Nor the other path's: swapped in, both halves would run one drill.
+    expect(suggestionError(paired, second.id, "a")).toBe("Øvelsen er allerede i planen");
+    expect(suggestionError(paired, item.exerciseId!, "b")).toBe("Øvelsen er allerede i planen");
+    expect(suggestionError(paired, third.id, "a")).toBeNull();
+    expect(suggestionError(paired, third.id, "b")).toBeNull();
+    expect(suggestionError(item, third.id, "b")).toBe("Aktiviteten har ikke noe B-spor");
+  });
+
+  it("keeps one suggestion per coach per path", () => {
+    const onA = suggestion({ id: "on-a", suggestedBy: gard.id, exerciseId: third.id });
+    const onB = suggestion({ id: "on-b", suggestedBy: gard.id, exerciseId: third.id, track: "b" });
+    expect(upsertSuggestion([onA], onB)).toHaveLength(2);
+    expect(ownSuggestion({ suggestions: [onA, onB] }, gard.id, "b")?.id).toBe("on-b");
+    expect(ownSuggestion({ suggestions: [onA, onB] }, gard.id)?.id).toBe("on-a");
+  });
+
+  it("leaves out a suggestion naming its path's exercise, and one for a B-spor that is gone", () => {
+    const forB = suggestion({ id: "for-b", exerciseId: third.id, track: "b" });
+    const stale = suggestion({ id: "stale", exerciseId: second.id, track: "b" });
+    expect(suggestionsForItem({ ...paired, suggestions: [forB, stale] }, context).map((view) => view.suggestion.id)).toEqual(["for-b"]);
+    expect(suggestionsForItem({ ...item, suggestions: [forB] }, context)).toEqual([]);
+  });
+
+  it("«Bytt» on B swaps the B-spor and keeps its stikkord and coaches", () => {
+    const forB = suggestion({ id: "for-b", exerciseId: third.id, track: "b" });
+    const alsoA = suggestion({ id: "also-a", suggestedBy: nora.id, exerciseId: third.id });
+    const next = acceptedItem({ ...paired, suggestions: [forB, alsoA] }, forB, third, gard.id);
+    expect(next.exerciseId).toBe(item.exerciseId);
+    expect(next.variant).toMatchObject({ exerciseId: third.id, title: third.name, coachingNotes: "B-stikkord", assignedCoachIds: [nora.id] });
+    // An A suggestion of the same exercise is answered too: on A it would now repeat B.
+    expect(next.suggestions).toEqual([]);
+  });
+});

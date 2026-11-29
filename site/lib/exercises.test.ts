@@ -301,6 +301,15 @@ describe("library resolution", () => {
     expect(resolveItemDisplay(item, library)).toMatchObject({ durationMinutes: 25, coachingNotes: "Behold dette", assignedCoachIds: ["user-nora"], position: 0 });
   });
 
+  it("resolves a B-spor against the library too, keeping its stikkord and its copy when the exercise is gone", () => {
+    const variant = { exerciseId: demoExercises[0].id, title: "Gammel B", description: "", mediaUrl: null, thumbnailUrl: null, coachingNotes: "B-stikkord", assignedCoachIds: [] };
+    const resolved = resolveItemDisplay({ ...item, exerciseId: "deleted", variant }, library);
+    expect(resolved.title).toBe("Gammel tittel");
+    expect(resolved.variant).toMatchObject({ title: "Ny tittel", thumbnailUrl: "https://example.com/ny-thumb.jpg", coachingNotes: "B-stikkord" });
+    const orphan = { ...item, variant: { ...variant, exerciseId: null } };
+    expect(resolveItemDisplay(orphan, new Map()).variant).toBe(orphan.variant);
+  });
+
   it("falls back to the copy for custom items and for archived or deleted exercises", () => {
     expect(resolveItemDisplay({ ...item, kind: "custom", exerciseId: null }, library).title).toBe("Gammel tittel");
     expect(resolveItemDisplay({ ...item, exerciseId: "exercise-archived" }, library).title).toBe("Gammel tittel");

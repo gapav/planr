@@ -254,6 +254,28 @@ mostly just read, and making a suggestion is an editing action.
 - Who may suggest, accept or dismiss is unchanged, as are the data model, the
   RPCs and RLS.
 
+## 16. An activity can have an A/B-spor, shown with a switch (2026-11-29)
+
+Issue #57. Coaches want one slot planned at two levels — basic and
+advanced — with the team split between them.
+
+- An exercise activity may carry a second exercise, its B-spor; the activity's
+  own exercise is the A-spor. Both share the activity's minutes, so the block's
+  time is unchanged, but each path has its own responsible coaches — the team
+  is split, and somebody runs each half.
+- The plan view and the live session show the pair with a switch, «A ·
+  Grunnleggende» / «B · Avansert», one path at a time and A first. Chosen over
+  stacking both paths in the card and over a collapsed B line.
+- In the builder it is added from the card's ⋮ menu as «Legg til A/B-spor».
+- The morning email shows both paths in one card, the shared minutes once,
+  and «Du har ansvar» on the path the reader runs (option E1, over leading
+  with the reader's own path).
+- «Foreslå alternativ» on an A/B-spor asks in the dialog which path the
+  suggestion is for, and «Bytt» swaps that path (option F2, over a separate
+  menu entry on each path). One suggestion per coach per path; removing the
+  B-spor removes its suggestions.
+- Which players go on which path is not recorded (decision 12).
+
 ## Open questions
 
 None recorded yet.
