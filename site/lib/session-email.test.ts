@@ -182,3 +182,35 @@ describe("dailySessionDigestEmail", () => {
     expect(mail.html).not.toContain("på lagene dine");
   });
 });
+
+// Issue #57, E1: an A/B-spor shows both paths, and the reader's responsibility on theirs.
+describe("an A/B-spor in the morning email", () => {
+  const paired = session({ blocks: [{ title: "Skudd", notes: "", kind: "sequence", items: [
+    { title: "Skudd fra 9 meter", durationMinutes: 14, coachingNotes: "Albuen høyt", assignedCoachIds: ["coach-2"],
+      variant: { title: "Innløp med finte", coachingNotes: "Lås forsvareren", assignedCoachIds: ["coach-1"] } },
+  ] }] });
+
+  it("shows both paths in one card, with the shared minutes once", () => {
+    const html = dailySessionDigestEmail({ recipient, sessions: [paired], siteUrl })!.html;
+    expect(html).toContain("To spor – laget deles i to");
+    expect(html).toContain("A · Grunnleggende");
+    expect(html).toContain("Skudd fra 9 meter");
+    expect(html).toContain("<li>Albuen høyt</li>");
+    expect(html).toContain("B · Avansert");
+    expect(html).toContain("Innløp med finte");
+    expect(html).toContain("<li>Lås forsvareren</li>");
+    // The block head and the pair's head; neither path repeats the minutes.
+    expect(html.match(/14 min/g)).toHaveLength(2);
+  });
+
+  it("marks the path the reader runs, not the other", () => {
+    const html = dailySessionDigestEmail({ recipient, sessions: [paired], siteUrl })!.html;
+    expect(html.match(/Du har ansvar/g)).toHaveLength(1);
+    expect(html.indexOf("Du har ansvar")).toBeGreaterThan(html.indexOf("Innløp med finte"));
+    const text = dailySessionDigestEmail({ recipient, sessions: [paired], siteUrl })!.text;
+    expect(text).toContain("  - To spor (14 min) – laget deles i to");
+    expect(text).toContain("    A · Grunnleggende: Skudd fra 9 meter\n");
+    expect(text).toContain("    B · Avansert: Innløp med finte — du har ansvar");
+    expect(text).toContain("      • Lås forsvareren");
+  });
+});

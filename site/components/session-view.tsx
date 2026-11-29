@@ -13,6 +13,7 @@ import { ItemThumbnailPlaceholder } from "./exercise-thumbnail";
 import { HelpTip } from "./help-tip";
 import { ItemSuggestions } from "./item-suggestions";
 import { WorkoutSession } from "./live-session";
+import { TrackSwitch } from "./track-switch";
 import { CopySessionDialog, SessionMenu } from "./session-actions";
 import { TeamCrest } from "./team-crest";
 import { AvatarStack, Button, EmptyState, LoadingState, PointList, Tag } from "./ui";
@@ -20,6 +21,7 @@ import { useSessionRealtime } from "@/hooks/use-session-realtime";
 import { assignedCoaches, blockClock, blockDuration, coachNameList, isStationBlock, sessionDuration, sessionSchedule, stationRotation } from "@/lib/session";
 import type { Profile, SessionItem } from "@/lib/types";
 import { clockTime, cn, formatSessionDate, minutesLabel, noteLines } from "@/lib/utils";
+import { itemOnTrack, TRACK_LABELS, type VariantTrack } from "@/lib/variant";
 
 /**
  * `/sessions/<id>` is where the calendar sends a coach, so it reads the plan
@@ -100,10 +102,7 @@ export function SessionView({ sessionId, readOnly = false }: { sessionId: string
           <header data-print="block-head" className="flex items-center gap-3 border-b border-[var(--line)] p-4 sm:px-5">{clock ? <span className="shrink-0 rounded-xl bg-[var(--paper-deep)] px-2 py-1.5 text-xs font-black tabular-nums">{clockTime(clock.startsAt)}</span> : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[var(--paper-deep)] text-xs font-black">{index + 1}</span>}{blockGlyph(block)}<h3 className="min-w-0 flex-1 truncate text-lg font-black">{block.title}</h3>{stations && <span className="hidden shrink-0 rounded-full bg-[var(--paper-deep)] px-2.5 py-1 text-[11px] font-black sm:inline-block">{block.items.length} × {stationRotation(block)} min</span>}<span className="shrink-0 rounded-full bg-[var(--hover-wash-strong)] px-2.5 py-1 text-xs font-black">{blockDuration(block)} min</span></header>
           {stations && <p className="border-b border-[var(--line)] px-4 py-2.5 text-xs font-bold text-[var(--ink-soft)] sm:px-5">Øvelsene går samtidig — laget deles i {block.items.length} grupper og roterer hvert {stationRotation(block)}. minutt.</p>}
           {block.notes && <BlockNote notes={block.notes} />}
-          <div className="grid gap-2.5 p-3 sm:p-4">{block.items.length ? block.items.map((item, itemIndex) => <div key={item.id} data-print="item" className="rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] transition hover:border-[var(--ink)]"><button type="button" onClick={() => setPreviewItem(item)} aria-label={`Vis ${item.title}`} className="group flex w-full items-start gap-3 rounded-2xl p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">
-            <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl sm:h-12 sm:w-12">{item.thumbnailUrl ? <img src={item.thumbnailUrl} alt="" className="h-full w-full object-cover" /> : <ItemThumbnailPlaceholder item={item} />}<span className="absolute inset-0 grid place-items-center bg-black/25 opacity-0 transition group-hover:opacity-100"><span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--surface-raised)]/90"><Eye size={14} /></span></span>{stations && <span className="absolute left-0 top-0 grid h-5 w-5 place-items-center rounded-br-lg bg-[var(--ink)] text-[10px] font-black text-[var(--paper)]">{itemIndex + 1}</span>}</span>
-            <span className="min-w-0 flex-1"><span className="flex items-start justify-between gap-3"><strong className="text-[15px] tracking-[-.015em]">{item.title}</strong>{!stations && <span className="shrink-0 text-sm font-black text-[var(--ink-soft)]">{item.durationMinutes} min</span>}</span>{item.description && <span className="clamp-2 mt-1 block text-sm leading-6 text-[var(--ink-soft)]">{item.description}</span>}{item.coachingNotes && <span data-print="cue" className="mt-2 flex gap-2"><MessageCircle size={15} aria-hidden="true" className="mt-[5px] shrink-0 text-[var(--accent)]" /><span className="min-w-0 flex-1"><span className="sr-only">Stikkord: </span>{noteLines(item.coachingNotes).length === 1 ? <span className="block text-sm font-semibold leading-6 text-[var(--ink)]">{noteLines(item.coachingNotes)[0]}</span> : <PointList points={noteLines(item.coachingNotes)} className="text-sm font-semibold leading-6 text-[var(--ink)]" />}</span></span>}<ItemCoach item={item} members={sessionTeam?.members ?? []} /></span>
-          </button>{/* «Foreslå alternativ» (decision 14): outside the button, which opens the activity, and off the paper. */}<ItemSuggestions session={session} item={item} members={sessionTeam?.members ?? []} readOnly={readOnly} className="px-3 pb-3 sm:pl-[4.5rem]" /></div>) : <p className="py-6 text-center text-sm text-[var(--ink-soft)]">{stations ? "Ingen stasjoner i denne bolken." : "Ingen aktiviteter i denne bolken."}</p>}</div>
+          <div className="grid gap-2.5 p-3 sm:p-4">{block.items.length ? block.items.map((item, itemIndex) => <div key={item.id} data-print="item" className="rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] transition hover:border-[var(--ink)]">{item.variant ? <PlanItemTracks item={item} stations={stations} itemIndex={itemIndex} members={sessionTeam?.members ?? []} onPreview={setPreviewItem} /> : <PlanItemBody item={item} stations={stations} itemIndex={itemIndex} members={sessionTeam?.members ?? []} onPreview={setPreviewItem} />}{/* «Foreslå alternativ» (decision 14): outside the button, which opens the activity, and off the paper. */}<ItemSuggestions session={session} item={item} members={sessionTeam?.members ?? []} readOnly={readOnly} className="px-3 pb-3 sm:pl-[4.5rem]" /></div>) : <p className="py-6 text-center text-sm text-[var(--ink-soft)]">{stations ? "Ingen stasjoner i denne bolken." : "Ingen aktiviteter i denne bolken."}</p>}</div>
         </article>; })}</div> : <div className="mt-6">{readOnly ? <EmptyState icon={<Sparkles size={22} />} title="Planen er tom" body="Laget har ikke lagt inn noen bolker i økten ennå." /> : <EmptyState icon={<Sparkles size={22} />} title="Planen er tom" body="Økten har ingen bolker ennå. Åpne den i redigering for å bygge den opp." action={<Link href={`/sessions/${sessionId}/edit`}><Button><Pencil size={16} />Rediger økten</Button></Link>} />}</div>}
       </section>
 
@@ -113,6 +112,34 @@ export function SessionView({ sessionId, readOnly = false }: { sessionId: string
     {copying && <CopySessionDialog session={session} onClose={() => setCopying(false)} />}
     <ExerciseDetail key={previewItem?.id ?? "none"} exercise={previewItem ? sessionItemDetailSubject(previewItem) : null} onClose={() => setPreviewItem(null)} />
   </div></AppShell>;
+}
+
+/**
+ * One activity's face in the plan: thumbnail, title, minutes, description,
+ * stikkord and coach. The whole of it opens the exercise.
+ */
+function PlanItemBody({ item, stations, itemIndex, members, onPreview }: { item: SessionItem; stations: boolean; itemIndex: number; members: Profile[]; onPreview(item: SessionItem): void }) {
+  return <button type="button" onClick={() => onPreview(item)} aria-label={`Vis ${item.title}`} className="group flex w-full items-start gap-3 rounded-2xl p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">
+            <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl sm:h-12 sm:w-12">{item.thumbnailUrl ? <img src={item.thumbnailUrl} alt="" className="h-full w-full object-cover" /> : <ItemThumbnailPlaceholder item={item} />}<span className="absolute inset-0 grid place-items-center bg-black/25 opacity-0 transition group-hover:opacity-100"><span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--surface-raised)]/90"><Eye size={14} /></span></span>{stations && <span className="absolute left-0 top-0 grid h-5 w-5 place-items-center rounded-br-lg bg-[var(--ink)] text-[10px] font-black text-[var(--paper)]">{itemIndex + 1}</span>}</span>
+            <span className="min-w-0 flex-1"><span className="flex items-start justify-between gap-3"><strong className="text-[15px] tracking-[-.015em]">{item.title}</strong>{!stations && <span className="shrink-0 text-sm font-black text-[var(--ink-soft)]">{item.durationMinutes} min</span>}</span>{item.description && <span className="clamp-2 mt-1 block text-sm leading-6 text-[var(--ink-soft)]">{item.description}</span>}{item.coachingNotes && <span data-print="cue" className="mt-2 flex gap-2"><MessageCircle size={15} aria-hidden="true" className="mt-[5px] shrink-0 text-[var(--accent)]" /><span className="min-w-0 flex-1"><span className="sr-only">Stikkord: </span>{noteLines(item.coachingNotes).length === 1 ? <span className="block text-sm font-semibold leading-6 text-[var(--ink)]">{noteLines(item.coachingNotes)[0]}</span> : <PointList points={noteLines(item.coachingNotes)} className="text-sm font-semibold leading-6 text-[var(--ink)]" />}</span></span>}<ItemCoach item={item} members={members} /></span>
+          </button>;
+}
+
+/**
+ * An activity with an A/B-spor (decision 16): the switch, and the path it is
+ * on. Both paths are rendered so the printed plan can carry both — on screen
+ * the other one is hidden, and in print the switch goes and each path gets
+ * its label.
+ */
+function PlanItemTracks({ item, stations, itemIndex, members, onPreview }: { item: SessionItem; stations: boolean; itemIndex: number; members: Profile[]; onPreview(item: SessionItem): void }) {
+  const [track, setTrack] = useState<VariantTrack>("a");
+  return <>
+    <TrackSwitch title={item.title} track={track} onChange={setTrack} className="mx-3 mt-3" />
+    {(["a", "b"] as const).map((entry) => <div key={entry} data-print="track" className={cn(track !== entry && "hidden")}>
+      <p data-print="track-label" className="hidden px-3 pt-3 text-[10px] font-black uppercase tracking-[.12em] text-[var(--ink-soft)]">{TRACK_LABELS[entry]}</p>
+      <PlanItemBody item={itemOnTrack(item, entry)} stations={stations} itemIndex={itemIndex} members={members} onPreview={onPreview} />
+    </div>)}
+  </>;
 }
 
 /**

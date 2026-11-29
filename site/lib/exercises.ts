@@ -1,4 +1,4 @@
-import { EXERCISE_AGE_GROUPS, EXERCISE_CATEGORIES, EXERCISE_SUBTOPIC_KEYS, EXERCISE_SUBTOPICS, type Exercise, type ExerciseAgeGroup, type ExerciseCategory, type ExerciseSubtopic, type ExerciseCollection, type PlannedSession, type Profile, type SessionItem, type WarmupRoutine } from "./types";
+import { EXERCISE_AGE_GROUPS, EXERCISE_CATEGORIES, EXERCISE_SUBTOPIC_KEYS, EXERCISE_SUBTOPICS, type Exercise, type ExerciseAgeGroup, type ExerciseCategory, type ExerciseSubtopic, type ExerciseCollection, type PlannedSession, type Profile, type SessionItem, type SessionItemVariant, type WarmupRoutine } from "./types";
 
 /** `"6-9"` reads as `"6-9 år"`. The stored value is a key, never a label. */
 export function formatAgeGroup(group: ExerciseAgeGroup): string {
@@ -366,14 +366,25 @@ export function indexExercises(exercises: readonly Exercise[]): ExerciseLibrary 
 
 type LinkedItem = Pick<SessionItem, "kind" | "exerciseId" | "title" | "description" | "mediaUrl" | "thumbnailUrl">;
 
-/** Returns the item untouched when nothing resolves, so React keeps its identity. */
-export function resolveItemDisplay<T extends LinkedItem>(item: T, library: ExerciseLibrary): T {
-  if (item.kind !== "exercise" || !item.exerciseId) return item;
-  const exercise = library.get(item.exerciseId);
-  if (!exercise) return item;
-  if (exercise.name === item.title && exercise.description === item.description
-    && exercise.mediaUrl === item.mediaUrl && exercise.thumbnailUrl === item.thumbnailUrl) return item;
-  return { ...item, title: exercise.name, description: exercise.description, mediaUrl: exercise.mediaUrl, thumbnailUrl: exercise.thumbnailUrl };
+/**
+ * Returns the item untouched when nothing resolves, so React keeps its identity.
+ * A session item's B-spor (decision 16) is resolved the same way as the item.
+ */
+export function resolveItemDisplay<T extends LinkedItem & { variant?: SessionItemVariant | null }>(item: T, library: ExerciseLibrary): T {
+  if (item.kind !== "exercise") return item;
+  const own = resolveLinked(item, item.exerciseId, library);
+  const variant = item.variant ? resolveLinked(item.variant, item.variant.exerciseId, library) : item.variant;
+  if (own === item && variant === item.variant) return item;
+  return { ...own, ...(item.variant !== undefined && { variant }) };
+}
+
+type Display = Pick<SessionItem, "title" | "description" | "mediaUrl" | "thumbnailUrl">;
+function resolveLinked<T extends Display>(row: T, exerciseId: string | null, library: ExerciseLibrary): T {
+  const exercise = exerciseId ? library.get(exerciseId) : undefined;
+  if (!exercise) return row;
+  if (exercise.name === row.title && exercise.description === row.description
+    && exercise.mediaUrl === row.mediaUrl && exercise.thumbnailUrl === row.thumbnailUrl) return row;
+  return { ...row, title: exercise.name, description: exercise.description, mediaUrl: exercise.mediaUrl, thumbnailUrl: exercise.thumbnailUrl };
 }
 
 function resolveItems<T extends LinkedItem>(items: T[], library: ExerciseLibrary): T[] {

@@ -14,6 +14,7 @@ import { countExerciseFacets, emptyExerciseFilterState, filterExercises, formatS
 import type { Exercise } from "@/lib/types";
 import { SUGGESTION_COMMENT_MAX_LENGTH } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { TRACK_LABELS, type VariantTrack } from "@/lib/variant";
 
 /**
  * «Legg til øvelser»: the exercise library as the session builder reaches it.
@@ -39,10 +40,28 @@ export interface SuggestAlternativeMode {
   /** The coach's own earlier suggestion, which this one replaces. */
   initialExerciseId?: string | null;
   initialComment?: string;
-  onSubmit(exercise: Exercise, comment: string): Promise<void>;
+  /**
+   * On an A/B-spor (decision 16): the B path, so the dialog first asks which
+   * path the suggestion is for. The fields above are then the A path's.
+   */
+  variant?: { title: string; currentExerciseId: string | null; initialExerciseId?: string | null; initialComment?: string };
+  onSubmit(exercise: Exercise, comment: string, track: VariantTrack): Promise<void>;
 }
 
-export function ExercisePicker({ open, sessionId, blockId, blockTitle, teamId, onClose, suggest }: {
+/**
+ * With `choose` it picks one exercise for something other than the bolk — the
+ * B-spor of an activity (decision 16): the same list, one pick, no comment.
+ */
+export interface ChooseExerciseMode {
+  title: string;
+  description: string;
+  /** Left out of the list — the activity's own exercise, and the one being replaced. */
+  excludedIds: readonly string[];
+  submitLabel: string;
+  onSubmit(exercise: Exercise): Promise<void>;
+}
+
+export function ExercisePicker({ open, sessionId, blockId, blockTitle, teamId, onClose, suggest, choose }: {
   open: boolean;
   sessionId: string;
   blockId: string | null;
@@ -51,6 +70,7 @@ export function ExercisePicker({ open, sessionId, blockId, blockTitle, teamId, o
   teamId: string;
   onClose(): void;
   suggest?: SuggestAlternativeMode;
+  choose?: ChooseExerciseMode;
 }) {
   const { exercises, exercisesLoaded, user, teams, currentTeam, favoriteExerciseIds, collections, addExerciseItem } = useGrep();
   const team = teams.find((entry) => entry.id === teamId) ?? currentTeam ?? null;
@@ -70,8 +90,12 @@ export function ExercisePicker({ open, sessionId, blockId, blockTitle, teamId, o
   const teamCollections = useMemo(() => collectionsForTeam(collections, team?.id), [collections, team]);
   const shortlistIds = useMemo(() => shortlistExerciseIds(active.shortlist, favoriteExerciseIds, teamCollections), [active.shortlist, favoriteExerciseIds, teamCollections]);
   const filter = useMemo(() => ({ query: active.query, categories: active.categories, subtopics: active.subtopics, ageGroups: active.ageGroups, shortlistIds }), [active, shortlistIds]);
-  const excludedId = suggest?.currentExerciseId ?? null;
-  const offered = useMemo(() => excludedId ? exercises.filter((exercise) => exercise.id !== excludedId) : exercises, [exercises, excludedId]);
+  // «Foreslå alternativ» on an A/B-spor: which path the suggestion is for.
+  const [track, setTrack] = useState<VariantTrack>("a");
+  // Neither path's exercise is offered: swapped in, it would give the split team one drill.
+  const excludedKey = (choose ? choose.excludedIds : [suggest?.currentExerciseId, suggest?.variant?.currentExerciseId].filter(Boolean) as string[]).join(",");
+  const offered = useMemo(() => { const excluded = new Set(excludedKey.split(",").filter(Boolean)); return excluded.size ? exercises.filter((exercise) => !excluded.has(exercise.id)) : exercises; }, [exercises, excludedKey]);
+  const pickOne = Boolean(suggest || choose);
   const filtered = useMemo(() => filterExercises(offered, filter), [offered, filter]);
   const counts = useMemo(() => countExerciseFacets(offered, filter), [offered, filter]);
   // «Foreslå alternativ»: the one exercise picked, and the comment with it.
@@ -86,13 +110,30 @@ export function ExercisePicker({ open, sessionId, blockId, blockTitle, teamId, o
 
   function patch(next: Partial<ExerciseFilterState>) { if (next.ageGroups !== undefined) setAgeChosen(true); setFilters((current) => ({ ...current, ...next })); }
   function resetFilters() { setAgeChosen(true); setFilters(emptyExerciseFilterState()); }
+  // Each path has the coach's own earlier suggestion to start from.
+  function pickTrack(next: VariantTrack) {
+    if (!suggest || next === track) return;
+    setTrack(next);
+    const initial = next === "b" ? suggest.variant : suggest;
+    setPicked(initial?.initialExerciseId ?? null);
+    setComment(initial?.initialComment ?? "");
+  }
   function close() { setPreview(null); setAdded({}); setFiltersOpen(false); onClose(); }
+  async function submitChoice() {
+    if (!choose || !pickedExercise) return;
+    setSubmitting(true);
+    try { await choose.onSubmit(pickedExercise); } catch { setSubmitting(false); return; }
+    setSubmitting(false);
+    close();
+  }
   async function submitSuggestion() {
     if (!suggest || !pickedExercise) return;
     setSubmitting(true);
     // The dialog closes once the provider has it: a refusal rolls the
     // suggestion back, and the coach keeps what they picked to try again.
-    try { await suggest.onSubmit(pickedExercise, comment); } catch { setSubmitting(false); return; }
+    // The path the coach chose, even if the B-spor went meanwhile: the provider
+    // then refuses it with a notice rather than filing it under A.
+    try { await suggest.onSubmit(pickedExercise, comment, track); } catch { setSubmitting(false); return; }
     setSubmitting(false);
     close();
   }
@@ -105,12 +146,22 @@ export function ExercisePicker({ open, sessionId, blockId, blockTitle, teamId, o
   }
 
   return <>
-    <Modal open={open} onClose={close} title={suggest ? "Foreslå alternativ" : "Legg til øvelser"} description={suggest ? `I stedet for «${suggest.itemTitle}». Velg én øvelse fra øvelsesbanken — laget ser forslaget ditt på kortet og kan bytte med ett trykk.` : `Til bolken «${blockTitle}». Detaljene kopieres inn i økta, så planen endres ikke om øvelsen endres senere.`} size="xl">
+    <Modal open={open} onClose={close} title={choose ? choose.title : suggest ? "Foreslå alternativ" : "Legg til øvelser"} description={choose ? choose.description : suggest?.variant ? "Aktiviteten har to spor. Velg hvilket forslaget gjelder og én øvelse fra øvelsesbanken — laget ser forslaget ditt på kortet og kan bytte med ett trykk." : suggest ? `I stedet for «${suggest.itemTitle}». Velg én øvelse fra øvelsesbanken — laget ser forslaget ditt på kortet og kan bytte med ett trykk.` : `Til bolken «${blockTitle}». Detaljene kopieres inn i økta, så planen endres ikke om øvelsen endres senere.`} size="xl">
       <div className="grep-picker">
         <aside className={cn("grep-picker-rail", filtersOpen && "is-open")} aria-label="Filtrer øvelser">
           <RailBody filters={active} counts={counts} suggested={suggestedAge} canFavorite={Boolean(user)} favoriteCount={favoriteExerciseIds.length} collections={collectionRows} resultCount={filtered.length} onChange={patch} />
         </aside>
         <div className="grep-picker-main">
+          {suggest?.variant && <fieldset className="mb-3">
+            <legend className="text-xs font-bold text-[var(--ink-soft)]">Forslaget gjelder</legend>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {(["a", "b"] as const).map((entry) => <button key={entry} type="button" aria-pressed={track === entry} onClick={() => pickTrack(entry)}
+                className={cn("flex min-h-14 items-center gap-2.5 rounded-[14px] border px-3 py-2 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]", track === entry ? "border-2 border-[var(--accent)] bg-[var(--lilac-wash)]" : "border-[var(--line)] bg-[var(--surface-raised)] hover:border-[var(--line-hover)]")}>
+                <span aria-hidden className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-black", entry === "a" ? "bg-[var(--mint)] text-[var(--ink)]" : "bg-[var(--accent-fill)] text-[var(--on-accent)]")}>{entry.toUpperCase()}</span>
+                <span className="min-w-0"><span className="block text-[11px] font-extrabold text-[var(--ink-soft)]">{TRACK_LABELS[entry]}</span><span className="block truncate text-sm font-extrabold">{entry === "a" ? suggest.itemTitle : suggest.variant!.title}</span></span>
+              </button>)}
+            </div>
+          </fieldset>}
           <div className="flex items-center gap-2">
             <div className="grep-library-search">
               <Search size={18} aria-hidden />
@@ -122,13 +173,16 @@ export function ExercisePicker({ open, sessionId, blockId, blockTitle, teamId, o
           <ActiveExerciseFilters filters={active} shortlistLabel={shortlistLabel} onChange={patch} onReset={resetFilters} />
           <p aria-live="polite" className="mt-3 text-xs font-semibold text-[var(--ink-soft)]">{filtered.length === offered.length ? `${filtered.length} ${filtered.length === 1 ? "øvelse" : "øvelser"}` : `${filtered.length} av ${offered.length} øvelser`}</p>
           {filtered.length ? <ul className="grep-picker-list thin-scrollbar">
-            {filtered.map((exercise) => <li key={exercise.id}>{suggest
+            {filtered.map((exercise) => <li key={exercise.id}>{pickOne
               ? <PickerRow exercise={exercise} picked={picked === exercise.id} onPick={() => setPicked((current) => current === exercise.id ? null : exercise.id)} onPreview={() => setPreview(exercise)} />
               : <PickerRow exercise={exercise} added={added[exercise.id] ?? 0} onAdd={() => void add(exercise)} onPreview={() => setPreview(exercise)} />}</li>)}
           </ul> : !exercisesLoaded ? <LoadingState compact>Henter øvelser …</LoadingState> : <div className="mt-3 rounded-2xl bg-[var(--paper)] px-5 py-8 text-center"><p className="font-black">Fant ingen øvelser</p><p className="mt-1 text-sm text-[var(--ink-soft)]">Prøv et annet tema, en annen aldersgruppe eller et annet søkeord.</p><Button variant="ghost" size="sm" className="mt-3" onClick={resetFilters}>Nullstill filtre</Button></div>}
         </div>
       </div>
-      {suggest ? <div className="grep-picker-foot flex-wrap">
+      {choose ? <div className="grep-picker-foot">
+        <p aria-live="polite" className="text-sm text-[var(--ink-soft)]">{pickedExercise ? <>Valgt: <strong className="text-[var(--ink)]">{pickedExercise.name}</strong></> : "Velg én øvelse."}</p>
+        <div className="flex gap-2"><Button variant="ghost" onClick={close}>Avbryt</Button><Button onClick={() => void submitChoice()} disabled={!pickedExercise || submitting}>{choose.submitLabel}</Button></div>
+      </div> : suggest ? <div className="grep-picker-foot flex-wrap">
         <label className="grid min-w-0 flex-1 basis-full gap-1 sm:basis-auto">
           <span className="flex items-baseline justify-between gap-2 text-xs font-bold text-[var(--ink-soft)]"><span>Kommentar (valgfritt)</span><span aria-hidden className="tabular-nums">{comment.length}/{SUGGESTION_COMMENT_MAX_LENGTH}</span></span>
           <textarea value={comment} onChange={(event) => setComment(event.target.value.slice(0, SUGGESTION_COMMENT_MAX_LENGTH))} maxLength={SUGGESTION_COMMENT_MAX_LENGTH} rows={2} placeholder="F.eks. «Mindre kø, flere ballberøringer»" className={cn(textareaClass, "min-h-0 resize-none py-2 text-sm")} />

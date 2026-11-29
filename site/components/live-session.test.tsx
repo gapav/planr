@@ -89,6 +89,23 @@ describe("live session runner", () => {
     await waitFor(() => expect(undoWorkoutStart).toHaveBeenCalledWith(liveSession.id));
     expect(screen.queryByRole("dialog", { name: "Vil du angre starten av økten?" })).not.toBeInTheDocument();
   });
+
+  // Decision 16: the same switch as the plan view, outside the card's button.
+  it("runs an A/B-spor with a switch above the card", () => {
+    const block = liveSession.blocks.findIndex((entry) => entry.items.some((item) => item.variant));
+    const paired = liveSession.blocks[block].items.find((item) => item.variant)!;
+    render(<WorkoutSession sessionId={liveSession.id} />);
+    for (let step = 0; step < block; step += 1) fireEvent.click(screen.getByRole("button", { name: "Neste bolk" }));
+
+    const group = screen.getByRole("group", { name: `Spor for ${paired.title}` });
+    expect(group.closest("button")).toBeNull();
+    const card = group.parentElement!.parentElement!;
+    expect(within(card).getByRole("heading", { level: 3, name: paired.title })).toBeInTheDocument();
+    fireEvent.click(within(group).getByRole("button", { name: "B · Avansert" }));
+    expect(within(card).getByRole("heading", { level: 3, name: paired.variant!.title })).toBeInTheDocument();
+    expect(within(card).queryByRole("heading", { level: 3, name: paired.title })).not.toBeInTheDocument();
+    expect(within(card).getByText(paired.variant!.coachingNotes)).toBeInTheDocument();
+  });
 });
 
 // A finished workout is a record, but it is also the plan a coach reuses next

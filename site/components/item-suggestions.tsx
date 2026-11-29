@@ -7,7 +7,8 @@ import { ExerciseDetail } from "./exercise-detail";
 import { ExercisePicker } from "./exercise-picker";
 import { ExerciseThumbnail } from "./exercise-thumbnail";
 import { Avatar, Button, Tag } from "./ui";
-import { canSuggestOnItem, ownSuggestion, suggestionCountLabel, suggestionsForItem, type SuggestionView } from "@/lib/suggestions";
+import { canSuggestOnItem, ownSuggestion, suggestionCountLabel, suggestionsForItem, suggestionTrack, type SuggestionView } from "@/lib/suggestions";
+import type { VariantTrack } from "@/lib/variant";
 import type { Exercise, PlannedSession, Profile, SessionItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +45,10 @@ export function ItemSuggestions({ session, item, members, readOnly = false, pick
   const views = suggestionsForItem(item, { session, library, members, userId: user?.id ?? null, canAct: !readOnly && Boolean(user) });
   const canSuggest = picking && !readOnly && Boolean(user) && canSuggestOnItem(item, session);
   if (!views.length && !canSuggest) return null;
-  const mine = ownSuggestion(item, user?.id ?? null);
+  const mine = ownSuggestion(item, user?.id ?? null, "a");
+  const mineOnB = ownSuggestion(item, user?.id ?? null, "b");
+  // On an A/B-spor each suggestion says which path it would swap (decision 16).
+  const paired = Boolean(item.variant);
 
   async function act(id: string, action: () => Promise<void>) {
     setBusy(id);
@@ -55,12 +59,14 @@ export function ItemSuggestions({ session, item, members, readOnly = false, pick
   return <div data-print="hide" className={cn("grid gap-2", className)}>
     {views.length > 0 && <span className="inline-flex items-center gap-1.5 justify-self-start rounded-full bg-[var(--accent-fill)] px-2.5 py-1 text-xs font-black text-[var(--on-accent)]"><Lightbulb size={13} aria-hidden />{suggestionCountLabel(views.length)}</span>}
     {views.length > 0 && <ul aria-label={`Forslag til ${item.title}`} className="grid gap-2">
-      {views.map((view) => <li key={view.suggestion.id}><SuggestionRow view={view} busy={busy === view.suggestion.id} onPreview={() => view.exercise && setPreview(view.exercise)}
+      {views.map((view) => <li key={view.suggestion.id}><SuggestionRow view={view} track={paired ? suggestionTrack(view.suggestion) : null} busy={busy === view.suggestion.id} onPreview={() => view.exercise && setPreview(view.exercise)}
         onAccept={() => void act(view.suggestion.id, () => acceptSuggestion(session.id, view.suggestion.id))}
         onDismiss={() => void act(view.suggestion.id, () => dismissSuggestion(session.id, view.suggestion.id))} /></li>)}
     </ul>}
     {canSuggest && <ExercisePicker open sessionId={session.id} blockId={null} blockTitle="" teamId={session.teamId} onClose={() => onClosePicker?.()}
-      suggest={{ itemTitle: item.title, currentExerciseId: item.exerciseId, initialExerciseId: mine?.exerciseId ?? null, initialComment: mine?.comment ?? "", onSubmit: (exercise, comment) => suggestAlternative(session.id, item.id, exercise, comment) }} />}
+      suggest={{ itemTitle: item.title, currentExerciseId: item.exerciseId, initialExerciseId: mine?.exerciseId ?? null, initialComment: mine?.comment ?? "",
+        variant: item.variant ? { title: item.variant.title, currentExerciseId: item.variant.exerciseId, initialExerciseId: mineOnB?.exerciseId ?? null, initialComment: mineOnB?.comment ?? "" } : undefined,
+        onSubmit: (exercise, comment, track) => suggestAlternative(session.id, item.id, exercise, comment, track) }} />}
     <ExerciseDetail key={preview?.id ?? "none"} exercise={preview} exerciseId={preview && !preview.archivedAt ? preview.id : null} onClose={() => setPreview(null)} />
   </div>;
 }
@@ -69,7 +75,7 @@ export function ItemSuggestions({ session, item, members, readOnly = false, pick
  * One suggestion: the alternative (thumbnail and title, opening the exercise),
  * who suggested it and why, and the actions this coach has on it.
  */
-function SuggestionRow({ view, busy, onPreview, onAccept, onDismiss }: { view: SuggestionView; busy: boolean; onPreview(): void; onAccept(): void; onDismiss(): void }) {
+function SuggestionRow({ view, track, busy, onPreview, onAccept, onDismiss }: { view: SuggestionView; track: VariantTrack | null; busy: boolean; onPreview(): void; onAccept(): void; onDismiss(): void }) {
   const { suggestion, exercise, suggester } = view;
   const name = exercise?.name ?? "Øvelsen er slettet";
   const by = suggester?.fullName ?? "en tidligere trener";
@@ -78,12 +84,12 @@ function SuggestionRow({ view, busy, onPreview, onAccept, onDismiss }: { view: S
       {exercise ? <ExerciseThumbnail exercise={exercise} className="h-full w-full" /> : <span className="block h-full w-full bg-[var(--paper-deep)]" />}
     </button>
     <div className="min-w-0">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><button type="button" onClick={onPreview} disabled={!exercise} className="text-left text-[var(--ink)] hover:underline disabled:no-underline"><span className="text-sm font-black leading-5 [overflow-wrap:anywhere]">{name}</span></button>{view.archived && <Tag>Arkivert</Tag>}</p>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><button type="button" onClick={onPreview} disabled={!exercise} className="text-left text-[var(--ink)] hover:underline disabled:no-underline"><span className="text-sm font-black leading-5 [overflow-wrap:anywhere]">{name}</span></button>{track && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-black", track === "a" ? "bg-[var(--mint)] text-[var(--ink)]" : "bg-[var(--accent-fill)] text-[var(--on-accent)]")}>{track === "a" ? "Til A-spor" : "Til B-spor"}</span>}{view.archived && <Tag>Arkivert</Tag>}</p>
       <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-[var(--ink-soft)]">{suggester && <Avatar name={suggester.fullName} initials={suggester.initials} color={suggester.color} size="sm" />}<span className="min-w-0 truncate">Foreslått av {by}</span></p>
       {suggestion.comment && <p className="mt-1 text-sm leading-5 text-[var(--ink)] [overflow-wrap:anywhere]">«{suggestion.comment}»</p>}
     </div>
     {(view.canAccept || view.canDismiss || view.canWithdraw) && <div className="col-span-2 flex flex-wrap justify-end gap-1.5 sm:col-span-1">
-      {view.canAccept && <Button size="sm" onClick={onAccept} disabled={busy} aria-label={`Bytt til ${name}`}><ArrowLeftRight size={15} aria-hidden />Bytt</Button>}
+      {view.canAccept && <Button size="sm" onClick={onAccept} disabled={busy} aria-label={track ? `Bytt ${track === "a" ? "A" : "B"}-sporet til ${name}` : `Bytt til ${name}`}><ArrowLeftRight size={15} aria-hidden />{track ? `Bytt ${track.toUpperCase()}` : "Bytt"}</Button>}
       {view.canDismiss && <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy} aria-label={`Avvis forslaget fra ${by}`}><X size={15} aria-hidden />Avvis</Button>}
       {view.canWithdraw && <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy} aria-label="Trekk tilbake forslaget ditt"><Undo2 size={15} aria-hidden />Trekk tilbake</Button>}
     </div>}

@@ -1,7 +1,7 @@
 "use client";
 
 import type { SupabaseClient, User } from "@supabase/supabase-js";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { mapAdminAccount, mapAdminTeam, partitionSessionsByMembership, shortTeamName, sortAdminAccounts, sortAdminTeams, type AdminAccountRow, type AdminTeamRow } from "@/lib/admin";
 import { authEventLoadsWorkspace, claimableInvitations, invitationUrl, isUnknownMagicLinkAddressError, keepSelectedTeamId, magicLinkRedirectUrl, seedProfile, WORKSPACE_RETRY_DELAYS_MS, type WorkspaceLoad, workspaceQueryFailures, workspaceSettle } from "@/lib/auth";
 import { demoCollections, demoExercises, demoFixtures, demoFocusPeriods, demoWarmupRoutines, demoProfiles, demoSessions, demoTeams, demoUser } from "@/lib/demo-data";
@@ -11,13 +11,14 @@ import { resolveExerciseMedia, validateExerciseMediaUpload, validateTeamLogoUplo
 import { displayNameError, normalizeDisplayName } from "@/lib/profile";
 import { CONNECTION_LOST_MESSAGE, isInvitationAlreadyUsed, isTransportFailure, norwegianServerMessage } from "@/lib/server-messages";
 import { autoSessionTitle, buildSessionCopy, nextPosition, stationRotation, UNTITLED_SESSION_TITLE } from "@/lib/session";
-import { acceptedItem, normalizeSuggestionComment, suggestionError, upsertSuggestion } from "@/lib/suggestions";
+import { mapVariant, variantColumns, variantPatchColumns, type VariantColumns, type VariantPatch, type VariantTrack } from "@/lib/variant";
+import { acceptedItem, normalizeSuggestionComment, ownSuggestion, suggestionError, suggestionTrack, upsertSuggestion } from "@/lib/suggestions";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { DEFAULT_ROTATION_MINUTES } from "@/lib/types";
 import { FOCUS_MAX_WEEKS, FOCUS_NOTE_MAX_LENGTH, FOCUS_NOTES_MAX_LENGTH, FOCUS_TITLE_MAX_LENGTH, mondayOf, overlappingFocus } from "@/lib/focus";
 import { COACH_AVATAR_PEER, COACH_AVATAR_SELF, validTeamColors } from "@/lib/team-palette";
-import type { AdminAccount, AdminTeam, Exercise, ExerciseCollection, ExerciseInput, FocusPeriod, FocusPeriodInput, PlannedSession, Profile, SaveState, SessionBlock, SessionBlockKind, SessionItem, SessionItemSuggestion, Team, TeamFixture, TeamFixtureInput, TeamInvitation, TeamRole, WarmupItem, WarmupItemPatch, WarmupRoutine, WarmupRoutinePatch } from "@/lib/types";
+import type { AdminAccount, AdminTeam, Exercise, ExerciseCollection, ExerciseInput, FocusPeriod, FocusPeriodInput, PlannedSession, Profile, SaveState, SessionBlock, SessionBlockKind, SessionItem, SessionItemSuggestion, SessionItemVariant, Team, TeamFixture, TeamFixtureInput, TeamInvitation, TeamRole, WarmupItem, WarmupItemPatch, WarmupRoutine, WarmupRoutinePatch } from "@/lib/types";
 import { initials, makeUuid, noteLines } from "@/lib/utils";
 
 type SessionPatch = Partial<Pick<PlannedSession, "title" | "startsAt" | "venue" | "plannedDurationMinutes" | "objective" | "notes">>;
@@ -215,7 +216,12 @@ interface GrepContextValue {
    * «Foreslå alternativ»: proposes `exercise` in place of the activity's own.
    * One per coach per activity — suggesting again replaces the coach's own.
    */
-  suggestAlternative(sessionId: string, itemId: string, exercise: Exercise, comment: string): Promise<void>;
+  /** «Foreslå alternativ» for one path of the activity; "a" unless it has a B-spor and the coach picked B. */
+  suggestAlternative(sessionId: string, itemId: string, exercise: Exercise, comment: string, track?: VariantTrack): Promise<void>;
+  /** Adds an activity's B-spor, or (with `null`) removes it (decision 16). */
+  saveItemVariant(sessionId: string, itemId: string, variant: SessionItemVariant | null): Promise<void>;
+  /** Changes part of an existing B-spor, writing only the columns `patch` names. Does nothing once the B-spor is gone. */
+  updateItemVariant(sessionId: string, itemId: string, patch: VariantPatch): Promise<void>;
   /** «Bytt». State changes only once `accept_item_suggestion` has answered. */
   acceptSuggestion(sessionId: string, suggestionId: string): Promise<void>;
   /** «Avvis» a colleague's suggestion, or «Trekk tilbake» one's own: the same delete. */
@@ -237,9 +243,10 @@ interface DbItem {
   assigned_coach_ids: string[] | null; position: number; updated_by: string;
   session_item_suggestions?: DbSuggestion[] | null;
 }
+type DbItemRow = DbItem & Partial<VariantColumns>;
 interface DbSuggestion {
   id: string; item_id: string; exercise_id: string; suggested_by: string; comment: string | null; created_at: string; updated_at: string;
-  exercise?: DbExercise | null;
+  exercise?: DbExercise | null; track?: "a" | "b" | null;
 }
 /**
  * A plan as every screen reads it. Suggestions are embedded with their
@@ -280,7 +287,7 @@ function mapExercise(row: DbExercise): Exercise {
 }
 function mapSuggestion(row: DbSuggestion): SessionItemSuggestion {
   return { id: row.id, itemId: row.item_id, exerciseId: row.exercise_id, suggestedBy: row.suggested_by, comment: row.comment ?? "",
-    createdAt: row.created_at, updatedAt: row.updated_at, exercise: row.exercise ? mapExercise(row.exercise) : null };
+    createdAt: row.created_at, updatedAt: row.updated_at, exercise: row.exercise ? mapExercise(row.exercise) : null, track: row.track ?? "a" };
 }
 function mapSession(row: DbSession): PlannedSession {
   return { id: row.id, teamId: row.team_id, title: row.title, startsAt: row.starts_at, venue: row.venue,
@@ -289,12 +296,13 @@ function mapSession(row: DbSession): PlannedSession {
     createdBy: row.created_by, updatedBy: row.updated_by, createdAt: row.created_at, updatedAt: row.updated_at,
     blocks: (row.session_blocks ?? []).sort((a, b) => a.position - b.position).map((block) => ({
       id: block.id, sessionId: block.session_id, title: block.title, notes: block.notes ?? "", kind: block.kind ?? "sequence", rotationMinutes: block.rotation_minutes ?? null, position: block.position, updatedBy: block.updated_by,
-      items: (block.session_items ?? []).sort((a, b) => a.position - b.position).map((item) => ({
+      items: ((block.session_items ?? []) as DbItemRow[]).sort((a, b) => a.position - b.position).map((item) => ({
         id: item.id, blockId: item.block_id, kind: item.kind, exerciseId: item.exercise_id, title: item.title,
         description: item.description, mediaUrl: item.media_url, thumbnailUrl: item.thumbnail_url,
         durationMinutes: item.duration_minutes, coachingNotes: item.coaching_notes,
         assignedCoachIds: item.assigned_coach_ids ?? [], position: item.position, updatedBy: item.updated_by,
         suggestions: (item.session_item_suggestions ?? []).map(mapSuggestion),
+        variant: mapVariant(item),
       })),
     })) };
 }
@@ -1573,17 +1581,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, [sessions]);
 
-  const suggestAlternative = useCallback(async (sessionId: string, itemId: string, exercise: Exercise, comment: string) => {
+  // The B-spor is part of the activity row, so this is an ordinary update —
+  // rolled back when it is refused, since a B-spor left on screen reads as saved.
+  const saveItemVariant = useCallback(async (sessionId: string, itemId: string, variant: SessionItemVariant | null) => {
+    const before = sessions.find((session) => session.id === sessionId)?.blocks.flatMap((block) => block.items).find((item) => item.id === itemId);
+    const previous = before?.variant ?? null;
+    const previousSuggestions = before?.suggestions;
+    // Removing the B-spor takes its suggestions with it, as `drop_variant_suggestions` does.
+    const apply = (next: SessionItemVariant | null, suggestions = previousSuggestions) => setSessions((current) => current.map((session) => session.id !== sessionId ? session : { ...session, blocks: session.blocks.map((block) => block.items.some((item) => item.id === itemId) ? { ...block, items: block.items.map((item) => item.id === itemId ? { ...item, variant: next, suggestions, updatedBy: user?.id ?? item.updatedBy } : item) } : block) }));
+    apply(variant, variant ? previousSuggestions : previousSuggestions?.filter((entry) => suggestionTrack(entry) !== "b"));
+    try {
+      await persist(supabase ? () => supabase.from("session_items").update({ ...variantColumns(variant), updated_by: user?.id }).eq("id", itemId) : null);
+    } catch (error) {
+      apply(previous);
+      throw error;
+    }
+  }, [persist, sessions, supabase, user]);
+
+  // A stikkord still waiting to save is flushed when its row unmounts — which
+  // removing the B-spor does — through a callback from the render before. The
+  // ref is the plan as committed, so that flush finds no B-spor and does nothing.
+  const committedSessions = useRef(sessions);
+  useLayoutEffect(() => { committedSessions.current = sessions; }, [sessions]);
+  const updateItemVariant = useCallback(async (sessionId: string, itemId: string, patch: VariantPatch) => {
+    const before = committedSessions.current.find((session) => session.id === sessionId)?.blocks.flatMap((block) => block.items).find((item) => item.id === itemId);
+    if (!before?.variant) return;
+    const previous = before.variant;
+    const undo = Object.fromEntries(Object.keys(patch).map((key) => [key, previous[key as keyof SessionItemVariant]])) as VariantPatch;
+    const previousSuggestions = before.suggestions;
+    const apply = (change: VariantPatch, suggestions = previousSuggestions) => setSessions((current) => current.map((session) => session.id !== sessionId ? session : { ...session, blocks: session.blocks.map((block) => block.items.some((item) => item.id === itemId) ? { ...block, items: block.items.map((item) => item.id === itemId && item.variant ? { ...item, variant: { ...item.variant, ...change }, suggestions, updatedBy: user?.id ?? item.updatedBy } : item) } : block) }));
+    // A swapped-in exercise answers the suggestions naming it, on either path,
+    // as `drop_answered_suggestions` deletes them.
+    apply(patch, patch.exerciseId ? previousSuggestions?.filter((entry) => entry.exerciseId !== patch.exerciseId) : previousSuggestions);
+    try {
+      await persist(supabase ? () => supabase.from("session_items").update({ ...variantPatchColumns(patch), updated_by: user?.id }).eq("id", itemId) : null);
+    } catch (error) {
+      apply(undo);
+      throw error;
+    }
+  }, [persist, supabase, user]);
+
+  const suggestAlternative = useCallback(async (sessionId: string, itemId: string, exercise: Exercise, comment: string, track: VariantTrack = "a") => {
     const item = findItem(sessionId, itemId);
     if (!item) throw new Error("Aktiviteten ble ikke funnet");
-    const refusal = suggestionError(item, exercise.id);
+    const refusal = suggestionError(item, exercise.id, track);
     if (refusal) { setNotice(refusal); throw new Error(refusal); }
     const userId = user?.id ?? demoUser.id;
     const previous = item.suggestions ?? [];
-    const own = previous.find((entry) => entry.suggestedBy === userId);
+    const own = ownSuggestion(item, userId, track);
     const text = normalizeSuggestionComment(comment);
     const now = new Date().toISOString();
-    const next: SessionItemSuggestion = { id: own?.id ?? makeUuid(), itemId, exerciseId: exercise.id, suggestedBy: userId, comment: text, createdAt: own?.createdAt ?? now, updatedAt: now, exercise };
+    const next: SessionItemSuggestion = { id: own?.id ?? makeUuid(), itemId, exerciseId: exercise.id, suggestedBy: userId, comment: text, createdAt: own?.createdAt ?? now, updatedAt: now, exercise, track };
     setItemSuggestions(sessionId, itemId, (current) => upsertSuggestion(current, next));
     try {
       // The coach's own row is edited in place — the grant covers only the
@@ -1596,7 +1644,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const updated = await supabase.from("session_item_suggestions").update({ exercise_id: exercise.id, comment: text }).eq("id", own.id).select("id");
           if (updated.error || (updated.data?.length ?? 0) > 0) return updated;
         }
-        return supabase.from("session_item_suggestions").insert({ id: next.id, item_id: itemId, exercise_id: exercise.id, suggested_by: userId, comment: text });
+        // `track` is sent only for B: an A suggestion is the column's default.
+        return supabase.from("session_item_suggestions").insert({ id: next.id, item_id: itemId, exercise_id: exercise.id, suggested_by: userId, comment: text, ...(track === "b" && { track }) });
       } : null);
     } catch (error) {
       setItemSuggestions(sessionId, itemId, () => previous);
@@ -1640,7 +1689,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const resolvedAdminSessions = useMemo(() => resolveAll(adminSessions, (session) => resolveSessionDisplay(session, exerciseLibrary)), [adminSessions, exerciseLibrary]);
   const resolvedWarmupRoutines = useMemo(() => resolveAll(warmupRoutines, (routine) => resolveWarmupRoutineDisplay(routine, exerciseLibrary)), [warmupRoutines, exerciseLibrary]);
 
-  const value = useMemo<GrepContextValue>(() => ({ user, authLoading, workspaceLoaded, exercisesLoaded, isDemoMode: !supabase, teams, currentTeam, exercises, favoriteExerciseIds, collections, sessions: resolvedSessions, invitations, fixtures, focusPeriods, warmupRoutines: resolvedWarmupRoutines, saveState, notice, sidebarCollapsed, setSidebarCollapsed, setCurrentTeamId: selectTeam, clearNotice: () => setNotice(null), signIn, requestMagicLink, signOut, addExercise, updateExercise, uploadExerciseMedia, discardExerciseMedia, archiveExercise, toggleFavoriteExercise, createCollection, renameCollection, deleteCollection, toggleCollectionExercise, setSessionDigestEmail, setDisplayName, createTeam, saveTeamLogo, refreshWorkspace, adminTeams, adminTeamsLoaded, adminSessions: resolvedAdminSessions, adminAccounts, adminAccountsLoaded, renameTeam, deleteTeam, adminInviteMember, adminResendInvitation, adminSendLoginLink, adminRevokeInvitation, adminSetMemberRole, adminSetDisplayName, adminRemoveMember, deleteAccountPermanently, sendSupportMessage, importFixtures, removeFixture, clearFixtures, createFocusPeriod, updateFocusPeriod, deleteFocusPeriod, ensureWarmupRoutine, updateWarmupRoutine, addWarmupExercise, addCustomWarmupItem, updateWarmupItem, deleteWarmupItem, reorderWarmupItems, createSession, updateSession, deleteSession, publishSession, startWorkout, undoWorkoutStart, finishWorkout, reopenSession, copySession, addBlock, updateBlock, deleteBlock, reorderBlocks, addExerciseItem, addCustomItem, updateItem, deleteItem, reorderItems, suggestAlternative, acceptSuggestion, dismissSuggestion, reloadSession }), [user, authLoading, workspaceLoaded, exercisesLoaded, supabase, teams, currentTeam, exercises, favoriteExerciseIds, collections, resolvedSessions, invitations, fixtures, focusPeriods, resolvedWarmupRoutines, saveState, notice, sidebarCollapsed, selectTeam, signIn, requestMagicLink, signOut, addExercise, updateExercise, uploadExerciseMedia, discardExerciseMedia, archiveExercise, toggleFavoriteExercise, createCollection, renameCollection, deleteCollection, toggleCollectionExercise, setSessionDigestEmail, setDisplayName, createTeam, saveTeamLogo, refreshWorkspace, adminTeams, adminTeamsLoaded, resolvedAdminSessions, adminAccounts, adminAccountsLoaded, renameTeam, deleteTeam, adminInviteMember, adminResendInvitation, adminSendLoginLink, adminRevokeInvitation, adminSetMemberRole, adminSetDisplayName, adminRemoveMember, deleteAccountPermanently, sendSupportMessage, importFixtures, removeFixture, clearFixtures, createFocusPeriod, updateFocusPeriod, deleteFocusPeriod, ensureWarmupRoutine, updateWarmupRoutine, addWarmupExercise, addCustomWarmupItem, updateWarmupItem, deleteWarmupItem, reorderWarmupItems, createSession, updateSession, deleteSession, publishSession, startWorkout, undoWorkoutStart, finishWorkout, reopenSession, copySession, addBlock, updateBlock, deleteBlock, reorderBlocks, addExerciseItem, addCustomItem, updateItem, deleteItem, reorderItems, suggestAlternative, acceptSuggestion, dismissSuggestion, reloadSession]);
+  const value = useMemo<GrepContextValue>(() => ({ user, authLoading, workspaceLoaded, exercisesLoaded, isDemoMode: !supabase, teams, currentTeam, exercises, favoriteExerciseIds, collections, sessions: resolvedSessions, invitations, fixtures, focusPeriods, warmupRoutines: resolvedWarmupRoutines, saveState, notice, sidebarCollapsed, setSidebarCollapsed, setCurrentTeamId: selectTeam, clearNotice: () => setNotice(null), signIn, requestMagicLink, signOut, addExercise, updateExercise, uploadExerciseMedia, discardExerciseMedia, archiveExercise, toggleFavoriteExercise, createCollection, renameCollection, deleteCollection, toggleCollectionExercise, setSessionDigestEmail, setDisplayName, createTeam, saveTeamLogo, refreshWorkspace, adminTeams, adminTeamsLoaded, adminSessions: resolvedAdminSessions, adminAccounts, adminAccountsLoaded, renameTeam, deleteTeam, adminInviteMember, adminResendInvitation, adminSendLoginLink, adminRevokeInvitation, adminSetMemberRole, adminSetDisplayName, adminRemoveMember, deleteAccountPermanently, sendSupportMessage, importFixtures, removeFixture, clearFixtures, createFocusPeriod, updateFocusPeriod, deleteFocusPeriod, ensureWarmupRoutine, updateWarmupRoutine, addWarmupExercise, addCustomWarmupItem, updateWarmupItem, deleteWarmupItem, reorderWarmupItems, createSession, updateSession, deleteSession, publishSession, startWorkout, undoWorkoutStart, finishWorkout, reopenSession, copySession, addBlock, updateBlock, deleteBlock, reorderBlocks, addExerciseItem, addCustomItem, updateItem, deleteItem, reorderItems, suggestAlternative, saveItemVariant, updateItemVariant, acceptSuggestion, dismissSuggestion, reloadSession }), [user, authLoading, workspaceLoaded, exercisesLoaded, supabase, teams, currentTeam, exercises, favoriteExerciseIds, collections, resolvedSessions, invitations, fixtures, focusPeriods, resolvedWarmupRoutines, saveState, notice, sidebarCollapsed, selectTeam, signIn, requestMagicLink, signOut, addExercise, updateExercise, uploadExerciseMedia, discardExerciseMedia, archiveExercise, toggleFavoriteExercise, createCollection, renameCollection, deleteCollection, toggleCollectionExercise, setSessionDigestEmail, setDisplayName, createTeam, saveTeamLogo, refreshWorkspace, adminTeams, adminTeamsLoaded, resolvedAdminSessions, adminAccounts, adminAccountsLoaded, renameTeam, deleteTeam, adminInviteMember, adminResendInvitation, adminSendLoginLink, adminRevokeInvitation, adminSetMemberRole, adminSetDisplayName, adminRemoveMember, deleteAccountPermanently, sendSupportMessage, importFixtures, removeFixture, clearFixtures, createFocusPeriod, updateFocusPeriod, deleteFocusPeriod, ensureWarmupRoutine, updateWarmupRoutine, addWarmupExercise, addCustomWarmupItem, updateWarmupItem, deleteWarmupItem, reorderWarmupItems, createSession, updateSession, deleteSession, publishSession, startWorkout, undoWorkoutStart, finishWorkout, reopenSession, copySession, addBlock, updateBlock, deleteBlock, reorderBlocks, addExerciseItem, addCustomItem, updateItem, deleteItem, reorderItems, suggestAlternative, saveItemVariant, updateItemVariant, acceptSuggestion, dismissSuggestion, reloadSession]);
 
   return <GrepContext.Provider value={value}>{children}</GrepContext.Provider>;
 }

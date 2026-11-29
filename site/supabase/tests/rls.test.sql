@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(307);
+select plan(333);
 
 insert into auth.users (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, aud, role)
 values
@@ -511,7 +511,7 @@ select throws_ok($$ insert into public.session_item_suggestions (item_id, exerci
 select throws_ok($$ insert into public.session_item_suggestions (item_id, exercise_id) values ('35000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002') $$, 'P0001', 'Bare øvelser kan få forslag til alternativ', 'a free-text activity takes no suggestions');
 select throws_ok($$ insert into public.session_item_suggestions (item_id, exercise_id) values ('35000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001') $$, 'P0001', 'Øvelsen er allerede i planen', 'a suggestion cannot name the exercise the activity already has');
 select throws_ok(format($$ insert into public.session_item_suggestions (item_id, exercise_id, comment) values ('35000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000002', '%s') $$, repeat('x', 201)), '23514', null, 'a suggestion comment is at most 200 characters');
-select lives_ok($$ insert into public.session_item_suggestions (item_id, exercise_id, comment) values ('35000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003', 'Flere ballberøringer') on conflict (item_id, suggested_by) do update set exercise_id = excluded.exercise_id, comment = excluded.comment $$, 'suggesting again on the same activity is an upsert of the coach''s own suggestion');
+select lives_ok($$ insert into public.session_item_suggestions (item_id, exercise_id, comment) values ('35000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003', 'Flere ballberøringer') on conflict (item_id, track, suggested_by) do update set exercise_id = excluded.exercise_id, comment = excluded.comment $$, 'suggesting again on the same activity is an upsert of the coach''s own suggestion');
 select is((select string_agg(exercise_id::text || '|' || comment, ',') from public.session_item_suggestions where item_id = '35000000-0000-0000-0000-000000000001'), '20000000-0000-0000-0000-000000000003|Flere ballberøringer', 'the second suggestion replaces the coach''s first rather than adding to it');
 select throws_ok($$ update public.session_item_suggestions set item_id = '35000000-0000-0000-0000-000000000003' where id = '36000000-0000-0000-0000-000000000001' $$, '42501', null, 'a suggestion stays on the activity it was made for');
 reset role;
@@ -615,6 +615,63 @@ select set_config('plannr.unlocked_session', '30000000-0000-0000-0000-0000000000
 select lives_ok($$ delete from public.exercises where id = '20000000-0000-0000-0000-000000000003' $$, 'a suggested exercise can be deleted');
 select set_config('plannr.unlocked_session', '', true);
 select is((select count(*)::integer from public.session_item_suggestions where exercise_id = '20000000-0000-0000-0000-000000000003'), 0, 'deleting the suggested exercise removes its suggestions');
+
+-- 202611290001: an exercise activity's B-spor. It is part of the activity row,
+-- so it follows the activity's access, is copied with the plan, and is locked
+-- once the workout starts.
+insert into public.sessions (id, team_id, title, starts_at, status, created_by, updated_by)
+select '30000000-0000-0000-0000-000000000006', id, 'A/B test', now() + interval '1 day', 'draft', '10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001'
+from public.teams where id = current_setting('plannr.test_team')::uuid;
+insert into public.session_blocks (id, session_id, title, position, updated_by)
+values ('3b000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000006', 'Skudd', 0, '10000000-0000-0000-0000-000000000001');
+insert into public.session_items (id, block_id, kind, exercise_id, title, description, duration_minutes, position, updated_by)
+values
+  ('3c000000-0000-0000-0000-000000000001', '3b000000-0000-0000-0000-000000000001', 'exercise', '20000000-0000-0000-0000-000000000001', 'Public test exercise', 'A useful public exercise description.', 14, 0, '10000000-0000-0000-0000-000000000001'),
+  ('3c000000-0000-0000-0000-000000000002', '3b000000-0000-0000-0000-000000000001', 'custom', null, 'Fritt spill', '', 10, 1, '10000000-0000-0000-0000-000000000001');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000002","email":"coach@example.com","role":"authenticated"}', true);
+select lives_ok($$ update public.session_items set variant_exercise_id = '20000000-0000-0000-0000-000000000002', variant_title = 'Multi-age exercise', variant_description = 'This exercise suits two age bands.', variant_coaching_notes = 'Avansert.', variant_assigned_coach_ids = array['10000000-0000-0000-0000-000000000001']::uuid[], updated_by = '10000000-0000-0000-0000-000000000002' where id = '3c000000-0000-0000-0000-000000000001' $$, 'a team coach can give an exercise activity a B-spor with a coach of its own');
+select throws_ok($$ update public.session_items set variant_assigned_coach_ids = array['10000000-0000-0000-0000-000000000003']::uuid[], updated_by = '10000000-0000-0000-0000-000000000002' where id = '3c000000-0000-0000-0000-000000000001' $$, 'P0001', 'Ansvarlig trener må være trener på laget', 'a B-spor cannot be handed to a coach outside the team');
+select is((select cardinality(assigned_coach_ids)::text || '|' || variant_assigned_coach_ids::text from public.session_items where id = '3c000000-0000-0000-0000-000000000001'), '0|{10000000-0000-0000-0000-000000000001}', 'the B-spor''s coach is its own, not the A-spor''s');
+select is((select variant_exercise_id::text || '|' || variant_title || '|' || variant_coaching_notes || '|' || duration_minutes::text from public.session_items where id = '3c000000-0000-0000-0000-000000000001'), '20000000-0000-0000-0000-000000000002|Multi-age exercise|Avansert.|14', 'the B-spor is stored on the activity, which keeps its minutes');
+select throws_ok($$ update public.session_items set variant_title = 'B', updated_by = '10000000-0000-0000-0000-000000000002' where id = '3c000000-0000-0000-0000-000000000002' $$, '23514', null, 'a free-text activity takes no B-spor');
+select throws_ok($$ update public.session_items set variant_title = null, updated_by = '10000000-0000-0000-0000-000000000002' where id = '3c000000-0000-0000-0000-000000000001' $$, '23514', null, 'removing a B-spor clears all of it, not just its title');
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000003","email":"outsider@example.com","role":"authenticated"}', true);
+select lives_ok($$ update public.session_items set variant_exercise_id = null, variant_title = null, variant_description = '', variant_coaching_notes = '', variant_assigned_coach_ids = '{}', updated_by = '10000000-0000-0000-0000-000000000003' where id = '3c000000-0000-0000-0000-000000000001' $$, 'an outsider''s update of a B-spor matches no rows');
+reset role;
+select is((select variant_title from public.session_items where id = '3c000000-0000-0000-0000-000000000001'), 'Multi-age exercise', 'a coach outside the team cannot remove a B-spor');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000002","email":"coach@example.com","role":"authenticated"}', true);
+select lives_ok($$ select public.copy_session('30000000-0000-0000-0000-000000000006', 'Kopi med B-spor') $$, 'a plan with a B-spor can be copied');
+select is((select item.variant_exercise_id::text || '|' || item.variant_title || '|' || item.variant_coaching_notes || '|' || item.variant_assigned_coach_ids::text from public.session_items item join public.session_blocks block on block.id = item.block_id join public.sessions copy on copy.id = block.session_id where copy.title = 'Kopi med B-spor' and item.position = 0), '20000000-0000-0000-0000-000000000002|Multi-age exercise|Avansert.|{10000000-0000-0000-0000-000000000001}', 'the copy carries the B-spor and its coach across');
+-- 202611290002: a suggestion is for one path, and «Bytt» swaps that path.
+select lives_ok($$ insert into public.session_item_suggestions (id, item_id, exercise_id, comment, track) values ('3d000000-0000-0000-0000-000000000001', '3c000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003', 'Mer press', 'b') $$, 'a team coach can suggest an alternative for the B-spor');
+-- 202611290003: neither path's exercise, on either path.
+select throws_ok($$ insert into public.session_item_suggestions (item_id, exercise_id, track) values ('3c000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'b') $$, 'P0001', 'Øvelsen er allerede i planen', 'a B suggestion cannot name the A-spor''s exercise');
+select throws_ok($$ insert into public.session_item_suggestions (item_id, exercise_id) values ('3c000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002') $$, 'P0001', 'Øvelsen er allerede i planen', 'an A suggestion cannot name the B-spor''s exercise');
+select throws_ok($$ insert into public.session_item_suggestions (item_id, exercise_id, track) values ('3c000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', 'b') $$, 'P0001', 'Øvelsen er allerede i planen', 'a B suggestion cannot name the exercise the B-spor already has');
+select lives_ok($$ select public.accept_item_suggestion('3d000000-0000-0000-0000-000000000001') $$, 'a team coach can accept a suggestion for the B-spor');
+select is((select variant_exercise_id::text || '|' || variant_title || '|' || variant_coaching_notes || '|' || variant_assigned_coach_ids::text || '|' || exercise_id::text from public.session_items where id = '3c000000-0000-0000-0000-000000000001'), '20000000-0000-0000-0000-000000000003|Tagged defence exercise|Avansert.|{10000000-0000-0000-0000-000000000001}|20000000-0000-0000-0000-000000000001', 'accepting on B swaps the B-spor only, keeping its stikkord and coach');
+select lives_ok($$ insert into public.session_item_suggestions (item_id, exercise_id, track) values ('3c000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', 'b') $$, 'a coach can suggest for the B-spor again');
+select lives_ok($$ update public.session_items set variant_exercise_id = '20000000-0000-0000-0000-000000000002', variant_title = 'Multi-age exercise', updated_by = '10000000-0000-0000-0000-000000000002' where id = '3c000000-0000-0000-0000-000000000001' $$, 'a team coach can swap the B-spor''s exercise directly');
+select is((select count(*)::integer from public.session_item_suggestions where item_id = '3c000000-0000-0000-0000-000000000001' and exercise_id = '20000000-0000-0000-0000-000000000002'), 0, 'swapping the B-spor to a suggested exercise answers that suggestion');
+select lives_ok($$ insert into public.session_item_suggestions (item_id, exercise_id, track) values ('3c000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003', 'b') $$, 'a B suggestion waits on the swapped B-spor');
+select lives_ok($$ update public.session_items set variant_exercise_id = null, variant_title = null, variant_description = '', variant_media_url = null, variant_thumbnail_url = null, variant_coaching_notes = '', variant_assigned_coach_ids = '{}', updated_by = '10000000-0000-0000-0000-000000000002' where id = '3c000000-0000-0000-0000-000000000001' $$, 'a team coach can remove a B-spor');
+select is((select variant_title from public.session_items where id = '3c000000-0000-0000-0000-000000000001'), null, 'the activity is back to one path');
+select is((select count(*)::integer from public.session_item_suggestions where item_id = '3c000000-0000-0000-0000-000000000001' and track = 'b'), 0, 'removing the B-spor removes the suggestions for it');
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","email":"admin@example.com","role":"authenticated"}', true);
+select lives_ok($$ select public.publish_session('30000000-0000-0000-0000-000000000006') $$, 'the A/B plan is published');
+select lives_ok($$ select public.start_session('30000000-0000-0000-0000-000000000006') $$, 'the A/B plan is started');
+select throws_ok($$ update public.session_items set variant_exercise_id = '20000000-0000-0000-0000-000000000002', variant_title = 'Multi-age exercise', updated_by = '10000000-0000-0000-0000-000000000001' where id = '3c000000-0000-0000-0000-000000000001' $$, 'P0001', 'Denne økten pågår og er låst', 'no B-spor is added once the workout is in progress');
+reset role;
 
 -- 202609020026 moved the confirmation and shared-library rules into the schema.
 -- 202609020027 retires the forced-password flag because every account now uses

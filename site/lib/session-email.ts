@@ -11,9 +11,10 @@
  */
 
 import { emailShell, escapeHtml } from "./email-shell";
-import type { DigestSession } from "./session-digest";
+import type { DigestItem, DigestSession } from "./session-digest";
 import { CLUB_TIME_ZONE } from "./time";
 import { minutesLabel, noteLines } from "./utils";
+import { TRACK_LABELS } from "./variant";
 
 export interface DigestEmail { subject: string; html: string; text: string }
 
@@ -88,7 +89,7 @@ export function digestSubject(sessions: readonly DigestSession[]): string {
  * in their own table cell keeps them in a column instead of trailing each title
  * at a different indent.
  */
-function itemLine(item: DigestSession["blocks"][number]["items"][number], recipientId: string, station?: number): string {
+function singleItemLine(item: DigestSession["blocks"][number]["items"][number], recipientId: string, station?: number): string {
   const mine = item.assignedCoachIds.includes(recipientId);
   const badge = mine
     ? `<div style="margin:8px 0 0"><span style="display:inline-block;padding:3px 9px;background:#FFF0E7;border-radius:999px;color:#684535;font-size:11px;font-weight:900;letter-spacing:.8px;text-transform:uppercase">Du har ansvar</span></div>`
@@ -106,6 +107,41 @@ function itemLine(item: DigestSession["blocks"][number]["items"][number], recipi
 <td align="right" valign="top" style="padding-left:12px;color:#706479;font-size:13px;font-weight:700;white-space:nowrap">${station ? "" : escapeHtml(minutesLabel(item.durationMinutes))}</td>
 </tr></table>${description}${notes}${badge}
 </td></tr></table>`;
+}
+
+const BADGE = `<div style="margin:8px 0 0"><span style="display:inline-block;padding:3px 9px;background:#FFF0E7;border-radius:999px;color:#684535;font-size:11px;font-weight:900;letter-spacing:.8px;text-transform:uppercase">Du har ansvar</span></div>`;
+
+function notesList(coachingNotes: string): string {
+  const points = noteLines(coachingNotes);
+  return points.length
+    ? `<ul style="margin:6px 0 0;padding:0 0 0 18px;color:#706479;font-size:13px;line-height:1.55">${points.map((point) => `<li>${escapeHtml(point)}</li>`).join("")}</ul>`
+    : "";
+}
+
+/**
+ * An activity with an A/B-spor (decision 16, issue #57 E1): one card, the
+ * shared minutes in its head, and both paths under it, each with its stikkord
+ * and «Du har ansvar» on the path the reader runs.
+ */
+function pairedItemLine(item: DigestItem, variant: NonNullable<DigestItem["variant"]>, recipientId: string, station?: number): string {
+  const path = (label: string, colour: string, title: string, coachingNotes: string, coachIds: readonly string[]) => `<tr><td style="padding:13px 15px">
+<div style="color:${colour};font-size:11px;font-weight:900;letter-spacing:.8px;text-transform:uppercase">${label}</div>
+<div style="margin:3px 0 0;color:#2E1B3D;font-size:15px;font-weight:700;line-height:1.4">${escapeHtml(title)}</div>${notesList(coachingNotes)}${coachIds.includes(recipientId) ? BADGE : ""}
+</td></tr>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="margin-top:8px;background:#ffffff;border:1px solid #C8C3B7;border-radius:13px;border-collapse:separate">
+<tr><td bgcolor="#F0EDE7" style="padding:9px 15px;background:#F0EDE7;border-radius:13px 13px 0 0">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="color:#63526E;font-size:12px;font-weight:700">${station ? `<span style="font-weight:900">${station}.</span> ` : ""}To spor – laget deles i to</td>
+<td align="right" style="padding-left:12px;color:#706479;font-size:13px;font-weight:700;white-space:nowrap">${station ? "" : escapeHtml(minutesLabel(item.durationMinutes))}</td>
+</tr></table></td></tr>
+${path(TRACK_LABELS.a, "#285546", item.title, item.coachingNotes, item.assignedCoachIds)}
+<tr><td style="padding:0 15px"><div style="height:1px;background:#E8E1E9;line-height:1px;font-size:1px">&nbsp;</div></td></tr>
+${path(TRACK_LABELS.b, "#67467E", variant.title, variant.coachingNotes, variant.assignedCoachIds)}
+</table>`;
+}
+
+function itemLine(item: DigestItem, recipientId: string, station?: number): string {
+  return item.variant ? pairedItemLine(item, item.variant, recipientId, station) : singleItemLine(item, recipientId, station);
 }
 
 /** A block header: the label the activities under it belong to, not a row itself. */
@@ -203,6 +239,15 @@ function sessionText(session: DigestSession, recipientId: string, siteUrl: strin
     if (stations && block.items.length) lines.push(`  ${block.items.length} stasjoner × ${minutesLabel(block.items[0].durationMinutes)} — laget roterer.`);
     if (block.notes.trim()) lines.push(`  ${block.notes.trim()}`);
     for (const [index, item] of block.items.entries()) {
+      if (item.variant) {
+        const ownPath = (ids: readonly string[]) => ids.includes(recipientId) ? " — du har ansvar" : "";
+        lines.push(stations ? `  - ${index + 1}. To spor – laget deles i to` : `  - To spor (${minutesLabel(item.durationMinutes)}) – laget deles i to`);
+        lines.push(`    ${TRACK_LABELS.a}: ${item.title}${ownPath(item.assignedCoachIds)}`);
+        for (const point of noteLines(item.coachingNotes)) lines.push(`      • ${point}`);
+        lines.push(`    ${TRACK_LABELS.b}: ${item.variant.title}${ownPath(item.variant.assignedCoachIds)}`);
+        for (const point of noteLines(item.variant.coachingNotes)) lines.push(`      • ${point}`);
+        continue;
+      }
       const mine = item.assignedCoachIds.includes(recipientId) ? " — du har ansvar" : "";
       lines.push(stations ? `  - ${index + 1}. ${item.title}${mine}` : `  - ${item.title} (${minutesLabel(item.durationMinutes)})${mine}`);
       if (item.description?.trim()) lines.push(`    ${item.description.trim()}`);

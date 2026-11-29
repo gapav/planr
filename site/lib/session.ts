@@ -415,7 +415,7 @@ export function buildSessionCopy(source: PlannedSession, options: { id: string; 
         ...block, id: blockId, sessionId: options.id, updatedBy: options.userId,
         // Suggestions are the source plan's conversation; a copy starts clean,
         // as `copy_session` does.
-        items: block.items.map((item) => ({ ...item, id: options.makeId(), blockId, assignedCoachIds: item.assignedCoachIds.filter(keepsCoach), updatedBy: options.userId, suggestions: [] })),
+        items: block.items.map((item) => ({ ...item, id: options.makeId(), blockId, assignedCoachIds: item.assignedCoachIds.filter(keepsCoach), variant: item.variant ? { ...item.variant, assignedCoachIds: item.variant.assignedCoachIds.filter(keepsCoach) } : item.variant, updatedBy: options.userId, suggestions: [] })),
       };
     }),
   };

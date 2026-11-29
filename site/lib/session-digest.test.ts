@@ -182,6 +182,17 @@ describe("mapDigestSession", () => {
     expect(mapped?.blocks[1].items[1].title).toBe("Firkant 4v2");
   });
 
+  it("carries a B-spor with the library's name, its stikkord and its own coaches", () => {
+    const paired = { ...row, session_blocks: [{ title: "Skudd", notes: "", position: 0, session_items: [
+      { title: "A", description: "", duration_minutes: 14, coaching_notes: "", assigned_coach_ids: ["coach-1"], position: 0, kind: "exercise", exercise_id: "ex-1", exercises: { name: "Firkant 4v2" },
+        variant_title: "Lagret B", variant_coaching_notes: "Lås forsvareren", variant_assigned_coach_ids: ["coach-2"], variant_exercise_id: "ex-2", variant_exercise: { name: "Innløp med finte" } },
+      { title: "Uten B", description: "", duration_minutes: 10, coaching_notes: "", assigned_coach_ids: null, position: 1, kind: "custom", exercise_id: null, exercises: null },
+    ] }] };
+    const [withB, withoutB] = mapDigestSession(paired)!.blocks[0].items;
+    expect(withB.variant).toEqual({ title: "Innløp med finte", coachingNotes: "Lås forsvareren", assignedCoachIds: ["coach-2"] });
+    expect(withoutB.variant).toBeNull();
+  });
+
   it("keeps the stored title for a custom activity", () => {
     expect(mapDigestSession(row)?.blocks[1].items[0].title).toBe("Egen aktivitet");
   });

@@ -1394,4 +1394,7 @@ ul.lesson-rules { list-style: disc; }
      alone at the foot of a page with its first activity overleaf. */
   [data-print="item"] { break-inside: avoid; }
   [data-print="block-head"] { break-after: avoid; }
+  /* An A/B-spor (decision 16) shows one path behind a switch on screen. The
+     sheet has no switch, so it carries both, each under its label. */
+  [data-print="track"], [data-print="track-label"] { display: block !important; }
 }
