@@ -196,8 +196,42 @@ function SortableItemCard({ item, block, session, station, onPreview }: { item: 
   // team currently selected in the sidebar — a coach can open a plan belonging
   // to either of their teams.
   const members = store.teams.find((team) => team.id === session.teamId)?.members ?? [];
-  return <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? .65 : 1 }} className={cn("grid grid-cols-[28px_44px_minmax(0,1fr)_34px] items-start gap-x-2 gap-y-1.5 rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] p-2.5 sm:gap-y-0", station ? "sm:grid-cols-[32px_54px_minmax(0,1fr)_36px]" : "sm:grid-cols-[32px_54px_minmax(0,1fr)_84px_36px]")}><button {...attributes} {...listeners} className="col-start-1 row-start-1 grid h-10 touch-manipulation select-none place-items-center text-[var(--ink-soft)] [-webkit-touch-callout:none]" aria-label={`Dra ${item.title}`}><GripVertical size={17} /></button><button type="button" onClick={() => onPreview(item)} aria-label={`Vis ${item.title}`} className="group/media relative col-start-2 row-start-1 h-11 w-11 shrink-0 overflow-hidden rounded-xl sm:row-span-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:h-12 sm:w-12">{item.thumbnailUrl ? <img src={item.thumbnailUrl} alt="" className="h-full w-full object-cover" /> : <ItemThumbnailPlaceholder item={item} />}<span className="absolute inset-0 grid place-items-center bg-black/25 opacity-0 transition group-hover/media:opacity-100 group-focus-visible/media:opacity-100"><span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--surface-raised)]/90"><Eye size={14} /></span></span>{station && <span className="absolute left-0 top-0 grid h-5 w-5 place-items-center rounded-br-lg bg-[var(--ink)] text-[10px] font-black text-[var(--paper)]">{station}</span>}{item.variant && <TrackBadge track="a" />}</button><div className="col-start-3 row-start-1 min-w-0 self-center sm:self-start">{fromLibrary ? <p className="px-1 text-sm font-black leading-5 [overflow-wrap:anywhere] sm:flex sm:h-8 sm:items-center sm:truncate" title="Tittelen hentes fra øvelsesbanken">{item.title}</p> : <DebouncedInput className="h-8 w-full rounded-lg border-0 bg-transparent px-1 text-sm font-black outline-none focus:bg-[var(--paper)]" value={item.title} onSave={(value) => store.updateItem(session.id, block.id, item.id, { title: value })} aria-label={station ? `Tittel på stasjon ${station}` : "Tittel på aktiviteten"} required maxLength={140} />}</div><div className="col-span-3 col-start-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-3"><ItemText item={item} fromLibrary={fromLibrary} station={station} onEdit={() => setEditing(true)} /></div><div className="col-span-3 col-start-2 row-start-3 flex min-w-0 flex-wrap items-center gap-2 sm:contents"><div className="min-w-0 sm:col-start-3 sm:row-start-3"><CoachPicker item={item} members={members} onChange={(coachIds) => void store.updateItem(session.id, block.id, item.id, { assignedCoachIds: coachIds })} /></div>{station ? null : <label className="relative order-first w-20 sm:order-none sm:col-start-4 sm:row-start-1 sm:w-auto"><MinutesInput min={MIN_ITEM_MINUTES} max={MAX_ITEM_MINUTES} className="h-9 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 pr-9 text-right sm:h-10 text-sm font-black outline-none" value={item.durationMinutes} onCommit={(minutes) => void store.updateItem(session.id, block.id, item.id, { durationMinutes: minutes })} aria-label={`Varighet for ${item.title}`} /><span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--ink-soft)]">min</span></label>}</div><ItemMenu item={item} station={station} canAddVariant={canHaveVariant(item) && !item.variant} onAddVariant={() => setChoosingVariant(true)} canSuggest={Boolean(store.user) && canSuggestOnItem(item, session)} onSuggest={() => setSuggesting(true)} onRemove={() => void store.deleteItem(session.id, block.id, item.id)} className="col-[-2/-1] row-start-1" /><ItemSuggestions session={session} item={item} members={members} picking={suggesting} onClosePicker={() => setSuggesting(false)} className="col-span-full row-start-4 mt-1 sm:col-start-3 sm:col-end-[-1]" />{item.variant && <VariantRow item={item} session={session} onPreview={() => onPreview(itemOnTrack(item, "b"))} onSwap={() => setChoosingVariant(true)} className="col-span-full row-start-5 mt-2" />}{choosingVariant && <ExercisePicker open sessionId={session.id} blockId={null} blockTitle="" teamId={session.teamId} onClose={() => setChoosingVariant(false)}
-    choose={{ title: item.variant ? "Bytt øvelse i B-spor" : "Legg til A/B-spor", description: `B-spor for «${item.title}»: en annen øvelse i samme tid, for den delen av laget som skal ha et annet nivå.`, excludedIds: [item.exerciseId, item.variant?.exerciseId].filter((id): id is string => Boolean(id)), submitLabel: item.variant ? "Bytt øvelse" : "Legg til B-spor", onSubmit: (exercise) => item.variant ? store.updateItemVariant(session.id, item.id, variantExercisePatch(exercise)) : store.saveItemVariant(session.id, item.id, variantFromExercise(exercise)) }} />}{editing && <SessionItemDialog item={item} sessionId={session.id} fromLibrary={fromLibrary} station={station} onClose={() => setEditing(false)} />}</div>;
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? .65 : 1 };
+  const dragHandle = <button {...attributes} {...listeners} className="col-start-1 row-start-1 grid h-10 touch-manipulation select-none place-items-center text-[var(--ink-soft)] [-webkit-touch-callout:none]" aria-label={`Dra ${item.title}`}><GripVertical size={17} /></button>;
+  const thumbnail = (className: string) => <button type="button" onClick={() => onPreview(item)} aria-label={`Vis ${item.title}`} className={cn("group/media relative h-11 w-11 shrink-0 overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:h-12 sm:w-12", className)}>{item.thumbnailUrl ? <img src={item.thumbnailUrl} alt="" className="h-full w-full object-cover" /> : <ItemThumbnailPlaceholder item={item} />}<span className="absolute inset-0 grid place-items-center bg-black/25 opacity-0 transition group-hover/media:opacity-100 group-focus-visible/media:opacity-100"><span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--surface-raised)]/90"><Eye size={14} /></span></span>{station && <span className="absolute left-0 top-0 grid h-5 w-5 place-items-center rounded-br-lg bg-[var(--ink)] text-[10px] font-black text-[var(--paper)]">{station}</span>}{item.variant && <TrackBadge track="a" />}</button>;
+  const title = (truncate: boolean) => fromLibrary ? <p className={cn("px-1 text-sm font-black leading-5 [overflow-wrap:anywhere]", truncate && "sm:flex sm:h-8 sm:items-center sm:truncate")} title="Tittelen hentes fra øvelsesbanken">{item.title}</p> : <DebouncedInput className="h-8 w-full rounded-lg border-0 bg-transparent px-1 text-sm font-black outline-none focus:bg-[var(--paper)]" value={item.title} onSave={(value) => store.updateItem(session.id, block.id, item.id, { title: value })} aria-label={station ? `Tittel på stasjon ${station}` : "Tittel på aktiviteten"} required maxLength={140} />;
+  const itemText = <ItemText item={item} fromLibrary={fromLibrary} station={station} onEdit={() => setEditing(true)} />;
+  const coachPicker = <CoachPicker item={item} members={members} onChange={(coachIds) => void store.updateItem(session.id, block.id, item.id, { assignedCoachIds: coachIds })} />;
+  const minutes = (className: string) => station ? null : <label className={cn("relative", className)}><MinutesInput min={MIN_ITEM_MINUTES} max={MAX_ITEM_MINUTES} className="h-9 w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-2 pr-9 text-right sm:h-10 text-sm font-black outline-none" value={item.durationMinutes} onCommit={(value) => void store.updateItem(session.id, block.id, item.id, { durationMinutes: value })} aria-label={`Varighet for ${item.title}`} /><span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[var(--ink-soft)]">min</span></label>;
+  const menu = (className: string) => <ItemMenu item={item} station={station} canAddVariant={canHaveVariant(item) && !item.variant} onAddVariant={() => setChoosingVariant(true)} canSuggest={Boolean(store.user) && canSuggestOnItem(item, session)} onSuggest={() => setSuggesting(true)} onRemove={() => void store.deleteItem(session.id, block.id, item.id)} className={className} />;
+  const suggestions = (className: string) => <ItemSuggestions session={session} item={item} members={members} picking={suggesting} onClosePicker={() => setSuggesting(false)} className={className} />;
+  const dialogs = <>{choosingVariant && <ExercisePicker open sessionId={session.id} blockId={null} blockTitle="" teamId={session.teamId} onClose={() => setChoosingVariant(false)}
+    choose={{ title: item.variant ? "Bytt øvelse i B-spor" : "Legg til A/B-spor", description: `B-spor for «${item.title}»: en annen øvelse i samme tid, for den delen av laget som skal ha et annet nivå.`, excludedIds: [item.exerciseId, item.variant?.exerciseId].filter((id): id is string => Boolean(id)), submitLabel: item.variant ? "Bytt øvelse" : "Legg til B-spor", onSubmit: (exercise) => item.variant ? store.updateItemVariant(session.id, item.id, variantExercisePatch(exercise)) : store.saveItemVariant(session.id, item.id, variantFromExercise(exercise)) }} />}{editing && <SessionItemDialog item={item} sessionId={session.id} fromLibrary={fromLibrary} station={station} onClose={() => setEditing(false)} />}</>;
+
+  // An activity with an A/B-spor is a labelled split (decision 17): a header
+  // holding what belongs to both paths — the drag handle that moves the pair,
+  // the shared minutes and the activity's menu — over two matching lanes.
+  if (item.variant) return <div ref={setNodeRef} style={style} className="grid gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] p-2.5">
+    <div className="grid grid-cols-[28px_minmax(0,1fr)_auto_34px] items-center gap-x-2 sm:grid-cols-[32px_minmax(0,1fr)_84px_36px]">
+      {dragHandle}
+      <p className="col-start-2 row-start-1 flex min-w-0 items-center gap-1.5 px-1 text-[11px] font-black uppercase tracking-[.12em] text-[var(--ink-soft)]"><Split size={15} aria-hidden className="shrink-0 text-[var(--accent)]" /><span className="truncate">A/B-spor<span className="font-bold normal-case tracking-normal"> · samme tid</span></span></p>
+      {minutes("col-start-3 row-start-1 w-20 sm:w-auto")}
+      {menu("col-start-4 row-start-1")}
+    </div>
+    <section aria-label={TRACK_LABELS.a} className="rounded-xl border border-[var(--success-line)] bg-[var(--success-bg)] p-2">
+      <p className="flex h-7 items-center px-1 text-[10px] font-black uppercase tracking-[.12em] text-[var(--success-ink)]">{TRACK_LABELS.a}</p>
+      <div className="grid grid-cols-[44px_minmax(0,1fr)] items-start gap-x-2 sm:grid-cols-[54px_minmax(0,1fr)]">
+        {thumbnail("")}
+        <div className="min-w-0">{title(false)}{itemText}<div className="mt-1 min-w-0">{coachPicker}</div></div>
+      </div>
+    </section>
+    <p aria-hidden className="flex items-center gap-3 px-6 text-[11px] font-bold text-[var(--ink-soft)] before:h-px before:flex-1 before:bg-[var(--line)] after:h-px after:flex-1 after:bg-[var(--line)]">eller</p>
+    <VariantRow item={item} session={session} onPreview={() => onPreview(itemOnTrack(item, "b"))} onSwap={() => setChoosingVariant(true)} />
+    {suggestions("mt-1")}
+    {dialogs}
+  </div>;
+
+  return <div ref={setNodeRef} style={style} className={cn("grid grid-cols-[28px_44px_minmax(0,1fr)_34px] items-start gap-x-2 gap-y-1.5 rounded-2xl border border-[var(--line)] bg-[var(--surface-raised)] p-2.5 sm:gap-y-0", station ? "sm:grid-cols-[32px_54px_minmax(0,1fr)_36px]" : "sm:grid-cols-[32px_54px_minmax(0,1fr)_84px_36px]")}>{dragHandle}{thumbnail("col-start-2 row-start-1 sm:row-span-3")}<div className="col-start-3 row-start-1 min-w-0 self-center sm:self-start">{title(true)}</div><div className="col-span-3 col-start-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-3">{itemText}</div><div className="col-span-3 col-start-2 row-start-3 flex min-w-0 flex-wrap items-center gap-2 sm:contents"><div className="min-w-0 sm:col-start-3 sm:row-start-3">{coachPicker}</div>{minutes("order-first w-20 sm:order-none sm:col-start-4 sm:row-start-1 sm:w-auto")}</div>{menu("col-[-2/-1] row-start-1")}{suggestions("col-span-full row-start-4 mt-1 sm:col-start-3 sm:col-end-[-1]")}{dialogs}</div>;
 }
 
 /**
@@ -241,9 +275,11 @@ function TrackBadge({ track }: { track: "a" | "b" }) {
 }
 
 /**
- * The B-spor under its activity (decision 16): the exercise, its own coaches
- * and stikkord, and a ⋮ menu to swap the exercise or remove the B-spor. The
- * minutes are the activity's, shared by both paths, so the row has none.
+ * The B lane of an A/B-spor (decisions 16 and 17): the exercise, its stikkord
+ * and its own coaches, in the A lane's order, and a ⋮ menu to swap the
+ * exercise or remove the B-spor. The minutes are the activity's, shared by
+ * both paths, so they sit in the card's header and not here. The lane has no
+ * drag handle: the pair moves as one.
  */
 function VariantRow({ item, session, onPreview, onSwap, className }: { item: SessionItem; session: PlannedSession; onPreview(): void; onSwap(): void; className?: string }) {
   const store = useGrep();
@@ -251,18 +287,21 @@ function VariantRow({ item, session, onPreview, onSwap, className }: { item: Ses
   if (!variant) return null;
   const members = store.teams.find((team) => team.id === session.teamId)?.members ?? [];
   const shown = itemOnTrack(item, "b");
-  return <div className={cn("grid grid-cols-[28px_44px_minmax(0,1fr)_34px] items-start gap-x-2 border-t border-dashed border-[var(--line-dashed)] pt-2.5 sm:grid-cols-[32px_54px_minmax(0,1fr)_36px]", className)}>
-    <span aria-hidden />
-    <button type="button" onClick={onPreview} aria-label={`Vis ${variant.title}`} className="relative h-11 w-11 overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:h-12 sm:w-12">{variant.thumbnailUrl ? <img src={variant.thumbnailUrl} alt="" className="h-full w-full object-cover" /> : <ItemThumbnailPlaceholder item={shown} />}<TrackBadge track="b" /></button>
-    <div className="min-w-0">
-      <p className="px-1 text-[10px] font-black uppercase tracking-[.12em] text-[var(--accent)]">{TRACK_LABELS.b}</p>
-      <p className="px-1 text-sm font-black leading-5 [overflow-wrap:anywhere]">{variant.title}</p>
-      {/* The B-spor's own coaches: the team is split, and somebody runs each half. The id is the picker's own, kept apart from the A-spor's. */}
-      <CoachPicker item={{ ...shown, id: `${item.id}-b`, title: `B-spor ${variant.title}` }} members={members} onChange={(coachIds) => void store.updateItemVariant(session.id, item.id, { assignedCoachIds: coachIds }).catch(() => undefined)} />
-      <DebouncedTextarea rows={1} aria-label={`Stikkord for B-spor ${variant.title}`} placeholder="Stikkord for B-spor …" className="mt-1 block w-full resize-none rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-sm leading-6 outline-none [field-sizing:content] placeholder:text-[var(--ink-faint)] focus:border-[var(--line)] focus:bg-[var(--paper)]" value={variant.coachingNotes} onSave={(value) => store.updateItemVariant(session.id, item.id, { coachingNotes: value })} />
+  return <section aria-label={TRACK_LABELS.b} className={cn("rounded-xl border border-[var(--lilac-line)] bg-[var(--lilac-wash)] p-2", className)}>
+    <div className="flex h-7 items-center justify-between gap-2">
+      <p className="px-1 text-[10px] font-black uppercase tracking-[.12em] text-[var(--lilac-ink)]">{TRACK_LABELS.b}</p>
+      <VariantMenu item={item} onSwap={onSwap} onRemove={() => void store.saveItemVariant(session.id, item.id, null).catch(() => undefined)} />
     </div>
-    <VariantMenu item={item} onSwap={onSwap} onRemove={() => void store.saveItemVariant(session.id, item.id, null).catch(() => undefined)} />
-  </div>;
+    <div className="grid grid-cols-[44px_minmax(0,1fr)] items-start gap-x-2 sm:grid-cols-[54px_minmax(0,1fr)]">
+      <button type="button" onClick={onPreview} aria-label={`Vis ${variant.title}`} className="relative h-11 w-11 overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:h-12 sm:w-12">{variant.thumbnailUrl ? <img src={variant.thumbnailUrl} alt="" className="h-full w-full object-cover" /> : <ItemThumbnailPlaceholder item={shown} />}<TrackBadge track="b" /></button>
+      <div className="min-w-0">
+        <p className="px-1 text-sm font-black leading-5 [overflow-wrap:anywhere]">{variant.title}</p>
+        <DebouncedTextarea rows={1} aria-label={`Stikkord for B-spor ${variant.title}`} placeholder="Stikkord for B-spor …" className="mt-0.5 block w-full resize-none rounded-lg border border-transparent bg-transparent px-1 py-0.5 text-xs leading-5 outline-none [field-sizing:content] placeholder:text-[var(--ink-soft)] focus:border-[var(--line)] focus:bg-[var(--paper)]" value={variant.coachingNotes} onSave={(value) => store.updateItemVariant(session.id, item.id, { coachingNotes: value })} />
+        {/* The B-spor's own coaches: the team is split, and somebody runs each half. The id is the picker's own, kept apart from the A-spor's. */}
+        <div className="mt-1 min-w-0"><CoachPicker item={{ ...shown, id: `${item.id}-b`, title: `B-spor ${variant.title}` }} members={members} onChange={(coachIds) => void store.updateItemVariant(session.id, item.id, { assignedCoachIds: coachIds }).catch(() => undefined)} /></div>
+      </div>
+    </div>
+  </section>;
 }
 
 /** «Bytt øvelse» and «Fjern B-spor», with the activity menu's keyboard and dismiss behaviour. */

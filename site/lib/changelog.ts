@@ -17,6 +17,14 @@ export type Release = {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "1.7.0",
+    date: "2026-11-29",
+    highlights: [
+      "En øvelse med A/B-spor vises nå som to tydelige spor når du redigerer en plan: A · Grunnleggende i grønt og B · Avansert i lilla.",
+      "Minuttene står øverst på kortet, fordi begge sporene bruker samme tid. Begge sporene har stikkord og ansvarlig trener på samme sted.",
+    ],
+  },
+  {
     version: "1.6.0",
     date: "2026-11-24",
     highlights: [
