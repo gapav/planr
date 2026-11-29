@@ -114,6 +114,11 @@ describe("theme tokens", () => {
     ["--court-label", "--court-floor", 4.5],
     ["--court-label", "--court-area", 4.5],
     ["--ink", "--lilac-wash", 4.5],
+    // The A and B lanes of an A/B-spor in the builder (decision 17).
+    ["--lilac-ink", "--lilac-wash", 4.5],
+    ["--ink", "--success-bg", 4.5],
+    ["--ink-soft", "--success-bg", 4.5],
+    ["--ink-soft", "--lilac-wash", 4.5],
     ...["sky", "apricot", "rose", "teal", "sage", "gold", "band-1", "band-2", "band-3"]
       .map((tag): [string, string, number] => [`--tag-${tag}-ink`, `--tag-${tag}`, 5]),
     ...[1, 2, 3].map((band): [string, string, number] => ["--on-accent", `--tag-band-${band}-fill`, 4.5]),

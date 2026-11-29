@@ -496,6 +496,58 @@ describe("A/B-spor in the builder", () => {
   const suggestAlternative = vi.fn();
   beforeEach(() => { saveItemVariant.mockReset().mockResolvedValue(undefined); updateItemVariant.mockReset().mockResolvedValue(undefined); suggestAlternative.mockReset().mockResolvedValue(undefined); });
 
+  it("lays the pair out as a labelled split: a header with the shared minutes over an A and a B lane", () => {
+    // In a sequence block, where an activity has its own minutes.
+    renderBuilder({ ...draft, blocks: draft.blocks.map((block, index) => index === 1 ? { ...block, kind: "sequence" as const } : block) });
+    const variant = paired.variant!;
+    const laneA = screen.getByRole("region", { name: "A · Grunnleggende" });
+    const laneB = screen.getByRole("region", { name: "B · Avansert" });
+    const card = laneA.parentElement!;
+    expect(laneB.parentElement).toBe(card);
+    expect(within(card).getByText("A/B-spor")).toBeInTheDocument();
+    expect(within(card).getByText("eller")).toBeInTheDocument();
+    // A first, then B.
+    expect(laneA.compareDocumentPosition(laneB) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The minutes belong to both paths: once, in the header, in neither lane.
+    const minutes = within(card).getAllByRole("spinbutton", { name: `Varighet for ${paired.title}` });
+    expect(minutes).toHaveLength(1);
+    expect(laneA).not.toContainElement(minutes[0]);
+    expect(laneB).not.toContainElement(minutes[0]);
+    // Each lane has its exercise, then stikkord, then «Legg til trener», in the same order.
+    const order = (lane: HTMLElement, titleText: string, notes: HTMLElement, coaches: HTMLElement) => {
+      const heading = within(lane).getByText(titleText);
+      return [heading.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING, notes.compareDocumentPosition(coaches) & Node.DOCUMENT_POSITION_FOLLOWING].every(Boolean);
+    };
+    const notesA = within(laneA).getByRole("button", { name: /stikkord|^Rediger /i });
+    const coachesA = within(laneA).getByRole("button", { name: new RegExp(`^Ansvarlig trener for ${paired.title}`) });
+    expect(order(laneA, paired.title, notesA, coachesA)).toBe(true);
+    const notesB = within(laneB).getByRole("textbox", { name: `Stikkord for B-spor ${variant.title}` });
+    const coachesB = within(laneB).getByRole("button", { name: new RegExp(`^Ansvarlig trener for B-spor ${variant.title}`) });
+    expect(order(laneB, variant.title, notesB, coachesB)).toBe(true);
+    // The pair drags as one, from the header; the B lane has no handle but keeps its own menu.
+    expect(within(laneA).queryByRole("button", { name: /^Dra / })).not.toBeInTheDocument();
+    expect(within(laneB).queryByRole("button", { name: /^Dra / })).not.toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: `Dra ${paired.title}` })).toBeInTheDocument();
+    expect(within(laneB).getByRole("button", { name: `Valg for B-spor ${variant.title}` })).toBeInTheDocument();
+    expect(within(laneB).queryByRole("button", { name: `Valg for ${paired.title}` })).not.toBeInTheDocument();
+  });
+
+  it("keeps a station's number on an A/B pair in a station block, where the minutes are the rotation's", () => {
+    expect(draft.blocks[1].kind).toBe("stations");
+    renderBuilder();
+    const laneA = screen.getByRole("region", { name: "A · Grunnleggende" });
+    expect(screen.queryByRole("spinbutton", { name: `Varighet for ${paired.title}` })).not.toBeInTheDocument();
+    const position = draft.blocks[1].items.findIndex((item) => item.id === paired.id) + 1;
+    expect(within(within(laneA).getByRole("button", { name: `Vis ${paired.title}` })).getByText(String(position))).toBeInTheDocument();
+  });
+
+  it("leaves an activity without a B-spor as a plain card, with no lanes", () => {
+    renderBuilder({ ...draft, blocks: draft.blocks.map((block) => ({ ...block, items: block.items.map((item) => ({ ...item, variant: null })) })) });
+    expect(screen.queryByRole("region", { name: "A · Grunnleggende" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "B · Avansert" })).not.toBeInTheDocument();
+    expect(screen.queryByText("A/B-spor")).not.toBeInTheDocument();
+  });
+
   it("asks which path a suggestion is for, and suggests for B", async () => {
     renderBuilder();
     const variant = paired.variant!;
