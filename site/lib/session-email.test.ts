@@ -192,7 +192,7 @@ describe("an A/B-spor in the morning email", () => {
 
   it("shows both paths in one card, with the shared minutes once", () => {
     const html = dailySessionDigestEmail({ recipient, sessions: [paired], siteUrl })!.html;
-    expect(html).toContain("To spor – laget deles i to");
+    expect(html).toContain("Nivådelt – laget deles i to");
     expect(html).toContain("A · Grunnleggende");
     expect(html).toContain("Skudd fra 9 meter");
     expect(html).toContain("<li>Albuen høyt</li>");
@@ -208,7 +208,7 @@ describe("an A/B-spor in the morning email", () => {
     expect(html.match(/Du har ansvar/g)).toHaveLength(1);
     expect(html.indexOf("Du har ansvar")).toBeGreaterThan(html.indexOf("Innløp med finte"));
     const text = dailySessionDigestEmail({ recipient, sessions: [paired], siteUrl })!.text;
-    expect(text).toContain("  - To spor (14 min) – laget deles i to");
+    expect(text).toContain("  - Nivådelt (14 min) – laget deles i to");
     expect(text).toContain("    A · Grunnleggende: Skudd fra 9 meter\n");
     expect(text).toContain("    B · Avansert: Innløp med finte — du har ansvar");
     expect(text).toContain("      • Lås forsvareren");

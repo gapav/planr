@@ -366,7 +366,7 @@ describe("suggestions in the builder", () => {
     renderBuilder(withSuggestions("draft", []));
     const items = draft.blocks.flatMap((block) => block.items);
     // The B-spor's own menu is not an activity's.
-    expect(screen.getAllByRole("button", { name: /^Valg for (?!B-spor)/ })).toHaveLength(items.length);
+    expect(screen.getAllByRole("button", { name: /^Valg for (?!.*\(Avansert\)$)/ })).toHaveLength(items.length);
     expect(screen.queryByRole("button", { name: /^Fjern/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Foreslå alternativ")).not.toBeInTheDocument();
   });
@@ -375,8 +375,8 @@ describe("suggestions in the builder", () => {
     for (const status of ["draft", "published"] as const) {
       renderBuilder(withSuggestions(status, []));
       const menu = openMenu(firstItem.title);
-      expect(within(menu).getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual(["Legg til A/B-spor", "Foreslå alternativ", "Fjern"]);
-      expect(within(menu).getByRole("menuitem", { name: "Legg til A/B-spor" })).toHaveFocus();
+      expect(within(menu).getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual(["Del på nivå", "Foreslå alternativ", "Fjern"]);
+      expect(within(menu).getByRole("menuitem", { name: "Del på nivå" })).toHaveFocus();
       cleanup();
     }
   });
@@ -420,7 +420,7 @@ describe("suggestions in the builder", () => {
     fireEvent.keyDown(menu, { key: "End" });
     expect(within(menu).getByRole("menuitem", { name: "Fjern" })).toHaveFocus();
     fireEvent.keyDown(menu, { key: "ArrowDown" });
-    expect(within(menu).getByRole("menuitem", { name: "Legg til A/B-spor" })).toHaveFocus();
+    expect(within(menu).getByRole("menuitem", { name: "Del på nivå" })).toHaveFocus();
   });
 
   it("opens the picker in suggest mode from the menu and suggests with a comment", async () => {
@@ -504,7 +504,7 @@ describe("A/B-spor in the builder", () => {
     const laneB = screen.getByRole("region", { name: "B · Avansert" });
     const card = laneA.parentElement!;
     expect(laneB.parentElement).toBe(card);
-    expect(within(card).getByText("A/B-spor")).toBeInTheDocument();
+    expect(within(card).getByText("Nivådelt")).toBeInTheDocument();
     expect(within(card).getByText("eller")).toBeInTheDocument();
     // A first, then B.
     expect(laneA.compareDocumentPosition(laneB) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -521,14 +521,14 @@ describe("A/B-spor in the builder", () => {
     const notesA = within(laneA).getByRole("button", { name: /stikkord|^Rediger /i });
     const coachesA = within(laneA).getByRole("button", { name: new RegExp(`^Ansvarlig trener for ${paired.title}`) });
     expect(order(laneA, paired.title, notesA, coachesA)).toBe(true);
-    const notesB = within(laneB).getByRole("textbox", { name: `Stikkord for B-spor ${variant.title}` });
-    const coachesB = within(laneB).getByRole("button", { name: new RegExp(`^Ansvarlig trener for B-spor ${variant.title}`) });
+    const notesB = within(laneB).getByRole("textbox", { name: `Stikkord for ${variant.title} (Avansert)` });
+    const coachesB = within(laneB).getByRole("button", { name: new RegExp(`^Ansvarlig trener for ${variant.title} \\(Avansert\\)`) });
     expect(order(laneB, variant.title, notesB, coachesB)).toBe(true);
     // The pair drags as one, from the header; the B lane has no handle but keeps its own menu.
     expect(within(laneA).queryByRole("button", { name: /^Dra / })).not.toBeInTheDocument();
     expect(within(laneB).queryByRole("button", { name: /^Dra / })).not.toBeInTheDocument();
     expect(within(card).getByRole("button", { name: `Dra ${paired.title}` })).toBeInTheDocument();
-    expect(within(laneB).getByRole("button", { name: `Valg for B-spor ${variant.title}` })).toBeInTheDocument();
+    expect(within(laneB).getByRole("button", { name: `Valg for ${variant.title} (Avansert)` })).toBeInTheDocument();
     expect(within(laneB).queryByRole("button", { name: `Valg for ${paired.title}` })).not.toBeInTheDocument();
   });
 
@@ -545,7 +545,7 @@ describe("A/B-spor in the builder", () => {
     renderBuilder({ ...draft, blocks: draft.blocks.map((block) => ({ ...block, items: block.items.map((item) => ({ ...item, variant: null })) })) });
     expect(screen.queryByRole("region", { name: "A · Grunnleggende" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "B · Avansert" })).not.toBeInTheDocument();
-    expect(screen.queryByText("A/B-spor")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nivådelt")).not.toBeInTheDocument();
   });
 
   it("asks which path a suggestion is for, and suggests for B", async () => {
@@ -568,45 +568,45 @@ describe("A/B-spor in the builder", () => {
 
   it("adds a B-spor from the library with «Legg til A/B-spor»", async () => {
     renderBuilder();
-    fireEvent.click(within(openMenu(firstItem.title)).getByRole("menuitem", { name: "Legg til A/B-spor" }));
-    const dialog = screen.getByRole("dialog", { name: "Legg til A/B-spor" });
+    fireEvent.click(within(openMenu(firstItem.title)).getByRole("menuitem", { name: "Del på nivå" }));
+    const dialog = screen.getByRole("dialog", { name: "Del på nivå" });
     // The activity's own exercise is not offered as its B-spor.
     expect(within(dialog).queryByRole("button", { name: `Velg ${firstItem.title}` })).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Legg til B-spor" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Del på nivå" })).toBeDisabled();
     fireEvent.click(within(dialog).getByRole("button", { name: `Velg ${patient.name}` }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Legg til B-spor" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Del på nivå" }));
     await waitFor(() => expect(saveItemVariant).toHaveBeenCalledWith(draft.id, firstItem.id, { exerciseId: patient.id, title: patient.name, description: patient.description, mediaUrl: patient.mediaUrl, thumbnailUrl: patient.thumbnailUrl, coachingNotes: "", assignedCoachIds: [] }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Legg til A/B-spor" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Del på nivå" })).not.toBeInTheDocument());
   });
 
   it("offers no second B-spor, and none on a free-text activity", () => {
     renderBuilder();
-    expect(within(openMenu(paired.title)).queryByRole("menuitem", { name: "Legg til A/B-spor" })).not.toBeInTheDocument();
+    expect(within(openMenu(paired.title)).queryByRole("menuitem", { name: "Del på nivå" })).not.toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
     cleanup();
     renderBuilder();
-    expect(within(openMenu("6 mot 6 med betingelser")).queryByRole("menuitem", { name: "Legg til A/B-spor" })).not.toBeInTheDocument();
+    expect(within(openMenu("6 mot 6 med betingelser")).queryByRole("menuitem", { name: "Del på nivå" })).not.toBeInTheDocument();
   });
 
   it("shows the B-spor under its activity, with its stikkord, and swaps or removes it", async () => {
     renderBuilder();
     const variant = paired.variant!;
-    const notes = screen.getByRole("textbox", { name: `Stikkord for B-spor ${variant.title}` });
+    const notes = screen.getByRole("textbox", { name: `Stikkord for ${variant.title} (Avansert)` });
     expect(notes).toHaveValue(variant.coachingNotes);
     expect(within(notes.parentElement!).getByText(variant.title)).toBeInTheDocument();
 
     // The B-spor has its own coaches, apart from the A-spor's.
     const nora = demoTeams[0].members[1];
-    fireEvent.click(within(notes.parentElement!).getByRole("button", { name: new RegExp(`^Ansvarlig trener for B-spor ${variant.title}`) }));
-    fireEvent.click(within(screen.getByRole("menu", { name: `Ansvarlige trenere for B-spor ${variant.title}` })).getByRole("menuitemcheckbox", { name: nora.fullName }));
+    fireEvent.click(within(notes.parentElement!).getByRole("button", { name: new RegExp(`^Ansvarlig trener for ${variant.title} \\(Avansert\\)`) }));
+    fireEvent.click(within(screen.getByRole("menu", { name: `Ansvarlige trenere for ${variant.title} (Avansert)` })).getByRole("menuitemcheckbox", { name: nora.fullName }));
     // Only the coaches are written, so a colleague's stikkord is not put back from this copy.
     await waitFor(() => expect(updateItemVariant).toHaveBeenCalledWith(draft.id, paired.id, { assignedCoachIds: [...variant.assignedCoachIds, nora.id] }));
     expect(updateItem).not.toHaveBeenCalledWith(draft.id, expect.anything(), paired.id, expect.objectContaining({ assignedCoachIds: expect.anything() }));
     fireEvent.keyDown(document, { key: "Escape" });
 
-    fireEvent.click(screen.getByRole("button", { name: `Valg for B-spor ${variant.title}` }));
+    fireEvent.click(screen.getByRole("button", { name: `Valg for ${variant.title} (Avansert)` }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Bytt øvelse" }));
-    const dialog = screen.getByRole("dialog", { name: "Bytt øvelse i B-spor" });
+    const dialog = screen.getByRole("dialog", { name: "Bytt øvelse for Avansert" });
     // Neither path's current exercise is offered.
     expect(within(dialog).queryByRole("button", { name: `Velg ${variant.title}` })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: `Velg ${paired.title}` })).not.toBeInTheDocument();
@@ -615,10 +615,10 @@ describe("A/B-spor in the builder", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: `Velg ${swapTo.name}` }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Bytt øvelse" }));
     await waitFor(() => expect(updateItemVariant).toHaveBeenCalledWith(draft.id, paired.id, { exerciseId: swapTo.id, title: swapTo.name, description: swapTo.description, mediaUrl: swapTo.mediaUrl, thumbnailUrl: swapTo.thumbnailUrl }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Bytt øvelse i B-spor" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Bytt øvelse for Avansert" })).not.toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: `Valg for B-spor ${variant.title}` }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Fjern B-spor" }));
+    fireEvent.click(screen.getByRole("button", { name: `Valg for ${variant.title} (Avansert)` }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fjern nivådeling" }));
     await waitFor(() => expect(saveItemVariant).toHaveBeenCalledWith(draft.id, paired.id, null));
   });
 });

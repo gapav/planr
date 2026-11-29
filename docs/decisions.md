@@ -276,6 +276,22 @@ advanced — with the team split between them.
   B-spor removes its suggestions.
 - Which players go on which path is not recorded (decision 12).
 
+## 17. The builder shows an A/B-spor as a labelled split in two colours (2026-11-29)
+
+The first builder card stacked the B-spor under the activity behind a dashed
+line, with a label on B only, so coaches could not tell the two were
+alternative paths.
+
+- In the builder, an activity with an A/B-spor has a header («A/B-spor» and
+  the shared minutes) over two matching lanes, «A · Grunnleggende» then
+  «B · Avansert», with «eller» between them. Chosen over side-by-side columns
+  and over a bracket rail down the left edge.
+- Each lane is tinted in its path's colour: A green (`--success-*`), B purple
+  (`--lilac-*`), matching the thumbnail badges. Chosen over a coloured edge
+  only and over solid label pills.
+- Only the builder changes. The switch in the plan view and the live session,
+  the morning email and the printed plan stay as they are.
+
 ## Open questions
 
 None recorded yet.

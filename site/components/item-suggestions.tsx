@@ -84,12 +84,12 @@ function SuggestionRow({ view, track, busy, onPreview, onAccept, onDismiss }: { 
       {exercise ? <ExerciseThumbnail exercise={exercise} className="h-full w-full" /> : <span className="block h-full w-full bg-[var(--paper-deep)]" />}
     </button>
     <div className="min-w-0">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><button type="button" onClick={onPreview} disabled={!exercise} className="text-left text-[var(--ink)] hover:underline disabled:no-underline"><span className="text-sm font-black leading-5 [overflow-wrap:anywhere]">{name}</span></button>{track && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-black", track === "a" ? "bg-[var(--mint)] text-[var(--ink)]" : "bg-[var(--accent-fill)] text-[var(--on-accent)]")}>{track === "a" ? "Til A-spor" : "Til B-spor"}</span>}{view.archived && <Tag>Arkivert</Tag>}</p>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><button type="button" onClick={onPreview} disabled={!exercise} className="text-left text-[var(--ink)] hover:underline disabled:no-underline"><span className="text-sm font-black leading-5 [overflow-wrap:anywhere]">{name}</span></button>{track && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-black", track === "a" ? "bg-[var(--mint)] text-[var(--ink)]" : "bg-[var(--accent-fill)] text-[var(--on-accent)]")}>{track === "a" ? "For Grunnleggende" : "For Avansert"}</span>}{view.archived && <Tag>Arkivert</Tag>}</p>
       <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-[var(--ink-soft)]">{suggester && <Avatar name={suggester.fullName} initials={suggester.initials} color={suggester.color} size="sm" />}<span className="min-w-0 truncate">Foreslått av {by}</span></p>
       {suggestion.comment && <p className="mt-1 text-sm leading-5 text-[var(--ink)] [overflow-wrap:anywhere]">«{suggestion.comment}»</p>}
     </div>
     {(view.canAccept || view.canDismiss || view.canWithdraw) && <div className="col-span-2 flex flex-wrap justify-end gap-1.5 sm:col-span-1">
-      {view.canAccept && <Button size="sm" onClick={onAccept} disabled={busy} aria-label={track ? `Bytt ${track === "a" ? "A" : "B"}-sporet til ${name}` : `Bytt til ${name}`}><ArrowLeftRight size={15} aria-hidden />{track ? `Bytt ${track.toUpperCase()}` : "Bytt"}</Button>}
+      {view.canAccept && <Button size="sm" onClick={onAccept} disabled={busy} aria-label={track ? `Bytt ${track === "a" ? "Grunnleggende" : "Avansert"} til ${name}` : `Bytt til ${name}`}><ArrowLeftRight size={15} aria-hidden />{track ? `Bytt ${track.toUpperCase()}` : "Bytt"}</Button>}
       {view.canDismiss && <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy} aria-label={`Avvis forslaget fra ${by}`}><X size={15} aria-hidden />Avvis</Button>}
       {view.canWithdraw && <Button size="sm" variant="ghost" onClick={onDismiss} disabled={busy} aria-label="Trekk tilbake forslaget ditt"><Undo2 size={15} aria-hidden />Trekk tilbake</Button>}
     </div>}

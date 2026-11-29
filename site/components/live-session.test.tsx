@@ -97,7 +97,7 @@ describe("live session runner", () => {
     render(<WorkoutSession sessionId={liveSession.id} />);
     for (let step = 0; step < block; step += 1) fireEvent.click(screen.getByRole("button", { name: "Neste bolk" }));
 
-    const group = screen.getByRole("group", { name: `Spor for ${paired.title}` });
+    const group = screen.getByRole("group", { name: `Nivå for ${paired.title}` });
     expect(group.closest("button")).toBeNull();
     const card = group.parentElement!.parentElement!;
     expect(within(card).getByRole("heading", { level: 3, name: paired.title })).toBeInTheDocument();

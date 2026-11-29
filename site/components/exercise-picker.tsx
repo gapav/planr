@@ -146,7 +146,7 @@ export function ExercisePicker({ open, sessionId, blockId, blockTitle, teamId, o
   }
 
   return <>
-    <Modal open={open} onClose={close} title={choose ? choose.title : suggest ? "Foreslå alternativ" : "Legg til øvelser"} description={choose ? choose.description : suggest?.variant ? "Aktiviteten har to spor. Velg hvilket forslaget gjelder og én øvelse fra øvelsesbanken — laget ser forslaget ditt på kortet og kan bytte med ett trykk." : suggest ? `I stedet for «${suggest.itemTitle}». Velg én øvelse fra øvelsesbanken — laget ser forslaget ditt på kortet og kan bytte med ett trykk.` : `Til bolken «${blockTitle}». Detaljene kopieres inn i økta, så planen endres ikke om øvelsen endres senere.`} size="xl">
+    <Modal open={open} onClose={close} title={choose ? choose.title : suggest ? "Foreslå alternativ" : "Legg til øvelser"} description={choose ? choose.description : suggest?.variant ? "Aktiviteten er nivådelt. Velg hvilket nivå forslaget gjelder og én øvelse fra øvelsesbanken — laget ser forslaget ditt på kortet og kan bytte med ett trykk." : suggest ? `I stedet for «${suggest.itemTitle}». Velg én øvelse fra øvelsesbanken — laget ser forslaget ditt på kortet og kan bytte med ett trykk.` : `Til bolken «${blockTitle}». Detaljene kopieres inn i økta, så planen endres ikke om øvelsen endres senere.`} size="xl">
       <div className="grep-picker">
         <aside className={cn("grep-picker-rail", filtersOpen && "is-open")} aria-label="Filtrer øvelser">
           <RailBody filters={active} counts={counts} suggested={suggestedAge} canFavorite={Boolean(user)} favoriteCount={favoriteExerciseIds.length} collections={collectionRows} resultCount={filtered.length} onChange={patch} />

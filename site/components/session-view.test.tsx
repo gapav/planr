@@ -199,7 +199,7 @@ describe("suggestions on a plan's card", () => {
     mocks.useGrep.mockReturnValue({ sessions: [draft], teams: demoTeams, user: null, isDemoMode: true, reloadSession: vi.fn() });
     render(<SessionView sessionId={draft.id} />);
 
-    const group = screen.getByRole("group", { name: `Spor for ${paired.title}` });
+    const group = screen.getByRole("group", { name: `Nivå for ${paired.title}` });
     const card = group.closest<HTMLElement>('[data-print="item"]')!;
     const a = within(group).getByRole("button", { name: "A · Grunnleggende" });
     const b = within(group).getByRole("button", { name: "B · Avansert" });

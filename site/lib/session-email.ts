@@ -131,7 +131,7 @@ function pairedItemLine(item: DigestItem, variant: NonNullable<DigestItem["varia
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="margin-top:8px;background:#ffffff;border:1px solid #C8C3B7;border-radius:13px;border-collapse:separate">
 <tr><td bgcolor="#F0EDE7" style="padding:9px 15px;background:#F0EDE7;border-radius:13px 13px 0 0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="color:#63526E;font-size:12px;font-weight:700">${station ? `<span style="font-weight:900">${station}.</span> ` : ""}To spor – laget deles i to</td>
+<td style="color:#63526E;font-size:12px;font-weight:700">${station ? `<span style="font-weight:900">${station}.</span> ` : ""}Nivådelt – laget deles i to</td>
 <td align="right" style="padding-left:12px;color:#706479;font-size:13px;font-weight:700;white-space:nowrap">${station ? "" : escapeHtml(minutesLabel(item.durationMinutes))}</td>
 </tr></table></td></tr>
 ${path(TRACK_LABELS.a, "#285546", item.title, item.coachingNotes, item.assignedCoachIds)}
@@ -241,7 +241,7 @@ function sessionText(session: DigestSession, recipientId: string, siteUrl: strin
     for (const [index, item] of block.items.entries()) {
       if (item.variant) {
         const ownPath = (ids: readonly string[]) => ids.includes(recipientId) ? " — du har ansvar" : "";
-        lines.push(stations ? `  - ${index + 1}. To spor – laget deles i to` : `  - To spor (${minutesLabel(item.durationMinutes)}) – laget deles i to`);
+        lines.push(stations ? `  - ${index + 1}. Nivådelt – laget deles i to` : `  - Nivådelt (${minutesLabel(item.durationMinutes)}) – laget deles i to`);
         lines.push(`    ${TRACK_LABELS.a}: ${item.title}${ownPath(item.assignedCoachIds)}`);
         for (const point of noteLines(item.coachingNotes)) lines.push(`      • ${point}`);
         lines.push(`    ${TRACK_LABELS.b}: ${item.variant.title}${ownPath(item.variant.assignedCoachIds)}`);
