@@ -2,9 +2,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoTeams, demoUser } from "@/lib/demo-data";
-import { CURRENT_VERSION } from "@/lib/changelog";
 import { QUIZ, STEPS } from "@/lib/lessons/utgruppert-forsvar";
-import { SEEN_VERSION_KEY } from "@/lib/release-notes";
+import { ANNOUNCEMENTS, SEEN_ANNOUNCEMENT_KEY } from "@/lib/announcements";
 import { UtgruppertForsvarLesson } from "./utgruppert-forsvar";
 
 const mocks = vi.hoisted(() => ({ useGrep: vi.fn() }));
@@ -33,7 +32,7 @@ const lesson = (random = () => 0.25) => render(<UtgruppertForsvarLesson random={
 describe("Utgruppert forsvar", () => {
   beforeEach(() => {
     mocks.useGrep.mockReturnValue(grepState());
-    window.localStorage.setItem(SEEN_VERSION_KEY, CURRENT_VERSION);
+    window.localStorage.setItem(SEEN_ANNOUNCEMENT_KEY, ANNOUNCEMENTS[0].id);
     window.history.replaceState(null, "", "/handballskolen/utgruppert-forsvar");
   });
   afterEach(() => { vi.useRealTimers(); window.localStorage.clear(); });

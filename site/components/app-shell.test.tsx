@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { demoTeams, demoUser } from "@/lib/demo-data";
-import { CURRENT_VERSION } from "@/lib/changelog";
-import { SEEN_VERSION_KEY } from "@/lib/release-notes";
+import { demoSessions, demoTeams, demoUser } from "@/lib/demo-data";
+import { ANNOUNCEMENTS, SEEN_ANNOUNCEMENT_KEY } from "@/lib/announcements";
 import { AppShell } from "./app-shell";
+import { WorkoutSession } from "./live-session";
 
 const mocks = vi.hoisted(() => ({ useGrep: vi.fn(), replace: vi.fn(), push: vi.fn(), pathname: vi.fn(() => "/exercises") }));
 
@@ -32,8 +32,8 @@ function grepState(user: typeof demoUser | null, sidebarCollapsed = false) {
 }
 
 describe("AppShell navigation", () => {
-  // These are about navigation; the (switched-off) «Hva er nytt» dialog has its own tests below.
-  beforeEach(() => { mocks.useGrep.mockReset(); mocks.replace.mockReset(); mocks.push.mockReset(); mocks.pathname.mockReturnValue("/exercises"); window.localStorage.setItem(SEEN_VERSION_KEY, CURRENT_VERSION); });
+  // These are about navigation; the «Nyhet» dialog has its own tests below.
+  beforeEach(() => { mocks.useGrep.mockReset(); mocks.replace.mockReset(); mocks.push.mockReset(); mocks.pathname.mockReturnValue("/exercises"); window.localStorage.setItem(SEEN_ANNOUNCEMENT_KEY, ANNOUNCEMENTS[0].id); });
 
   // Whatever the coach was looking at belonged to the old team, so the switch
   // lands on the one page that is about the new one.
@@ -171,34 +171,113 @@ describe("AppShell navigation", () => {
   });
 });
 
-// «Hva er nytt» is switched off (#44, decision 7): no coach is greeted,
-// whatever their device last saw.
-describe("AppShell «Velkommen tilbake!»", () => {
-  const whatsNew = () => screen.queryByRole("dialog", { name: "Velkommen tilbake!" });
+// «Nyhet» (decision 18): the newest announcement, once per device.
+describe("AppShell «Nyhet»", () => {
+  const latest = ANNOUNCEMENTS[0];
+  const dialog = () => screen.queryByRole("dialog", { name: latest.title });
 
   beforeEach(() => {
     mocks.useGrep.mockReset(); mocks.replace.mockReset(); mocks.push.mockReset(); mocks.pathname.mockReturnValue("/exercises");
     window.localStorage.clear();
   });
-  afterEach(() => { window.localStorage.clear(); });
+  afterEach(() => { vi.restoreAllMocks(); window.localStorage.clear(); });
 
-  it("does not open for a returning coach with nothing stored", () => {
+  it("opens for a returning coach with nothing stored", () => {
     mocks.useGrep.mockReturnValue(grepState(demoUser));
     render(<AppShell>Innhold</AppShell>);
-    expect(whatsNew()).not.toBeInTheDocument();
-    expect(window.localStorage.getItem(SEEN_VERSION_KEY)).toBeNull();
+    expect(dialog()).toBeInTheDocument();
+    expect(within(dialog()!).getByText(latest.intro)).toBeInTheDocument();
   });
 
-  it("does not open for a coach who last saw an older release", () => {
-    window.localStorage.setItem(SEEN_VERSION_KEY, "1.0.0");
+  it("opens for a coach who last saw an older announcement", () => {
+    window.localStorage.setItem(SEEN_ANNOUNCEMENT_KEY, "2020-01-eldre");
     mocks.useGrep.mockReturnValue(grepState(demoUser));
     render(<AppShell>Innhold</AppShell>);
-    expect(whatsNew()).not.toBeInTheDocument();
+    expect(dialog()).toBeInTheDocument();
   });
 
-  it("does not open in demo mode either", () => {
+  it("stays closed once this device has seen it", () => {
+    window.localStorage.setItem(SEEN_ANNOUNCEMENT_KEY, latest.id);
+    mocks.useGrep.mockReturnValue(grepState(demoUser));
+    render(<AppShell>Innhold</AppShell>);
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it("stores the id and closes on «Skjønner» after the last slide", () => {
+    mocks.useGrep.mockReturnValue(grepState(demoUser));
+    render(<AppShell>Innhold</AppShell>);
+    for (let i = 1; i < latest.slides.length; i++) fireEvent.click(screen.getByRole("button", { name: "Neste" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skjønner" }));
+    expect(window.localStorage.getItem(SEEN_ANNOUNCEMENT_KEY)).toBe(latest.id);
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it("stores the id when closed with Escape or the backdrop", () => {
+    mocks.useGrep.mockReturnValue(grepState(demoUser));
+    const { unmount } = render(<AppShell>Innhold</AppShell>);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(dialog()).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(SEEN_ANNOUNCEMENT_KEY)).toBe(latest.id);
+    unmount(); window.localStorage.clear();
+
+    render(<AppShell>Innhold</AppShell>);
+    fireEvent.pointerDown(dialog()!.parentElement!);
+    expect(dialog()).not.toBeInTheDocument();
+    expect(window.localStorage.getItem(SEEN_ANNOUNCEMENT_KEY)).toBe(latest.id);
+  });
+
+  it("skips a coach whose account is newer than the announcement", () => {
+    mocks.useGrep.mockReturnValue(grepState({ ...demoUser, createdAt: "2099-01-01T00:00:00Z" }));
+    render(<AppShell>Innhold</AppShell>);
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it("waits until the user and teams are loaded", () => {
+    mocks.useGrep.mockReturnValue({ ...grepState(demoUser), workspaceLoaded: false });
+    const { rerender } = render(<AppShell>Innhold</AppShell>);
+    expect(dialog()).not.toBeInTheDocument();
+    mocks.useGrep.mockReturnValue({ ...grepState(demoUser), authLoading: true });
+    rerender(<AppShell>Innhold</AppShell>);
+    expect(dialog()).not.toBeInTheDocument();
+    mocks.useGrep.mockReturnValue(grepState(null));
+    rerender(<AppShell>Innhold</AppShell>);
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it("shows nothing when storage cannot be read", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("SecurityError"); });
+    mocks.useGrep.mockReturnValue(grepState(demoUser));
+    expect(() => render(<AppShell>Innhold</AppShell>)).not.toThrow();
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it("waits while the support dialog is open", () => {
+    mocks.useGrep.mockReturnValue({ ...grepState(demoUser), sendSupportMessage: vi.fn() });
+    render(<AppShell>Innhold</AppShell>);
+    fireEvent.click(within(screen.getByRole("complementary")).getByRole("button", { name: "Kontakt support" }));
+    expect(screen.getByRole("dialog", { name: "Kontakt support" })).toBeInTheDocument();
+    expect(dialog()).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    expect(dialog()).toBeInTheDocument();
+  });
+
+  it("stays away from the immersive shell", () => {
+    mocks.useGrep.mockReturnValue(grepState(demoUser));
+    render(<AppShell immersive>Innhold</AppShell>);
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it("does not interrupt a live workout", () => {
+    const live = { ...demoSessions[0], status: "in_progress" as const };
+    mocks.useGrep.mockReturnValue({ ...grepState(demoUser), sessions: [live], undoWorkoutStart: vi.fn(), finishWorkout: vi.fn(), reopenSession: vi.fn(), copySession: vi.fn() });
+    render(<WorkoutSession sessionId={live.id} />);
+    expect(screen.getByText("Økten pågår")).toBeInTheDocument();
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it("opens in demo mode the same way", () => {
     mocks.useGrep.mockReturnValue({ ...grepState(demoUser), isDemoMode: true });
     render(<AppShell>Innhold</AppShell>);
-    expect(whatsNew()).not.toBeInTheDocument();
+    expect(dialog()).toBeInTheDocument();
   });
 });

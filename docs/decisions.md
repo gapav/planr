@@ -95,6 +95,10 @@ There are no git tags or GitHub Releases.
   the dialog, for any version. The Version line, `package.json`, `RELEASES`,
   `lib/release-notes.ts` and `WhatsNewDialog` stay, so it can be switched on
   again in `components/app-shell.tsx`.
+- **Superseded for telling coaches (2026-11-29).** Releases are no longer
+  shown to coaches; decision 18 announces chosen features instead. The
+  Version line, `package.json` and `RELEASES` stay. `WhatsNewDialog` and the
+  `grep-seen-version` storage are removed.
 
 ## 8. The session builder's exercise picker is the library's rail (2026-11-12)
 
@@ -291,6 +295,27 @@ alternative paths.
   only and over solid label pills.
 - Only the builder changes. The switch in the plan view and the live session,
   the morning email and the printed plan stay as they are.
+
+## 18. Coaches hear about a feature when the maintainer chooses, with pictures (2026-11-29)
+
+Decision 7's dialog opened on every minor release and was switched off (#44).
+Announcing is now a separate, deliberate act.
+
+- An announcement is an entry in `ANNOUNCEMENTS` (`site/lib/announcements.ts`):
+  an id, a title, an intro and one or more slides, each a screenshot with alt
+  text and a caption. Adding an entry is the only thing that opens the dialog.
+  A minor or major release still bumps `package.json` and `RELEASES`
+  (decision 7), but no longer announces anything.
+- Only the newest announcement is shown, once per device (localStorage
+  `grep-seen-announcement`, per device as in decision 7). A coach who missed
+  several sees only the latest. Announcements do not expire.
+- A coach whose account was created after the announcement's date never gets
+  it: a new coach sees the quick start guide instead.
+- Screenshots are one light set, shown in a fixed-shape neutral frame, so
+  they read as pictures of the app in either theme and the dialog keeps its
+  height from slide to slide. They are cropped from the app in demo mode at
+  2× density, so they show demo coaches and stock photos, never a real team.
+- The first announcement is «Nivåinndeling», the A/B-spor (decisions 16, 17).
 
 ## Open questions
 

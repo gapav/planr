@@ -79,7 +79,7 @@ export const MIN_STATIONS = 2;
  * preference is none of their business, so the members read off a membership
  * carry it as `undefined`.
  */
-export interface Profile { id: string; email: string; fullName: string; initials: string; color: string; isGlobalAdmin?: boolean; sessionDigestEmail?: boolean; teamRole?: TeamRole; }
+export interface Profile { id: string; email: string; fullName: string; initials: string; color: string; isGlobalAdmin?: boolean; sessionDigestEmail?: boolean; teamRole?: TeamRole; /** When the account was created; only the signed-in user's own profile carries it. */ createdAt?: string; }
 export interface Team { id: string; name: string; shortName: string; logoUrl: string | null; role: TeamRole; members: Profile[]; }
 /**
  * `ageGroups` is empty when the author did not state one; that reads as "suits

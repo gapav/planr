@@ -420,7 +420,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       supabase.from("team_memberships").select("team_id, profile_id, role, teams(id, name, logo_url), profiles(id, email, full_name, avatar_url)"),
       supabase.from("sessions").select(SESSION_SELECT).order("updated_at", { ascending: false }),
       supabase.from("team_invitations").select("id, team_id, email, role, token, expires_at, accepted_at").is("accepted_at", null).gt("expires_at", new Date().toISOString()),
-      supabase.from("profiles").select("id, email, full_name, is_global_admin, session_digest_email").eq("id", authUser.id).single(),
+      supabase.from("profiles").select("id, email, full_name, is_global_admin, session_digest_email, created_at").eq("id", authUser.id).single(),
       supabase.from("team_fixtures").select("*").order("starts_at"),
       supabase.from("team_focus_periods").select("id, team_id, title, note, notes, starts_on, weeks, updated_at, updated_by"),
       supabase.from("warmup_routines").select("*, warmup_items(*)"),
@@ -451,7 +451,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
     loadedProfileId.current = profileRow.id;
-    setUser({ id: profileRow.id, email: profileRow.email, fullName: profileRow.full_name, initials: initials(profileRow.full_name), color: COACH_AVATAR_SELF, isGlobalAdmin: profileRow.is_global_admin, sessionDigestEmail: profileRow.session_digest_email !== false });
+    setUser({ id: profileRow.id, email: profileRow.email, fullName: profileRow.full_name, initials: initials(profileRow.full_name), color: COACH_AVATAR_SELF, isGlobalAdmin: profileRow.is_global_admin, sessionDigestEmail: profileRow.session_digest_email !== false, createdAt: profileRow.created_at ?? undefined });
     setNotice((current) => current === WORKSPACE_LOAD_FAILED_MESSAGE ? null : current);
     let memberTeamIds: Set<string> | null = null;
     if (memberships) {
